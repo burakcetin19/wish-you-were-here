@@ -51,12 +51,16 @@ if [ $MOD = 3d ]; then  # ana görünüm aracı izlesin
 fi
 if [ $VIDEO = 1 ] && [ $MOD != hizli ]; then
   for _ in $(seq 30); do video "start: true, format: \"mp4\", save_filename: \"$CIKTI/dipper.mp4\"" && break; sleep 1; done
+  # video_kurgu.py yazıları bununla hizalar: kaydın başladığı simülasyon zamanı
+  tail -n 1 "$DIPPER_LOG" 2>/dev/null | cut -d, -f1 | grep -E '^[0-9.]+$' > "$CIKTI/video_baslangic.txt"
 fi
 if [ $ELLE = 1 ]; then
   echo "SITL hazır: tcp:127.0.0.1:5760. Örnek: mavproxy.py --master tcp:127.0.0.1:5760 --console --map"
   wait $SIM
 else
   python3 "$KOK/scripts/gorev.py" "${ARG[@]}" 2>&1 | tee "$CIKTI/gorev.log"; S=${PIPESTATUS[0]}
+  if [ $VIDEO = 1 ]; then sleep 2; video "stop: true"; VIDEO=0; sleep 4
+    python3 "$KOK/tools/video_kurgu.py" "$CIKTI" || echo "Kurgu yapılamadı (ffmpeg ve numpy gerekli); ham video duruyor."; fi
   [ $MOD = 3d ] && { echo "Gazebo açık kalıyor; kapatmak için Ctrl+C."; wait $SIM; }
   exit "$S"
 fi
