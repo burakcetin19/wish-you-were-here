@@ -244,7 +244,7 @@ function adim.CIKIS(z, s)
     gec("DEVRIL", "sudan cikti, hizlaniyor")
     return
   end
-  if s > 12 then
+  if s > 20 then -- dipten (12 m) yüzeye varmak tek başına 12 s sürer
     deneme = deneme + 1
     if deneme >= P_DENEME:get() then gec("YUZER", "UYARI cikis basarisiz, yuzuyor")
     else gec("BATIR", "UYARI cikis tekrar deneniyor") end

@@ -225,7 +225,7 @@ class GecisKontrol:
             self._gec('BATIR', 'UYARI suya dustu, tekrar', m)
         elif m.z > self.ayar['devir_irtifa']:
             self._gec('DEVRIL', 'sudan cikti, hizlaniyor', m)
-        elif s > 12:
+        elif s > 20:  # dipten (12 m) yüzeye varmak tek başına 12 s sürer
             self.deneme += 1
             if self.deneme >= self.ayar['deneme']:
                 self._gec('YUZER', 'UYARI cikis basarisiz, yuzuyor', m)

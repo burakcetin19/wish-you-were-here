@@ -390,7 +390,11 @@ Rastgele koşul: ±5 m/s rüzgâr (her eksende), ±0,3 m/s akıntı, 20 cm'ye ka
 | Sudan yeni çıkmışken zorla kapatıldı | Yedek kontrol devraldı, araç uçmayı sürdürdü (tek deneme) |
 | Dalış elle istendi, yüzerken iptal edildi | Araç yüzeye çıktı |
 
-Bu altı görevden sonra kontrole "geri düşünce kanadı hemen kapat" kuralı eklendi; görevler bu kuralla henüz yeniden uçurulmadı.
+Sonraki sekiz görevin ikisi bitmedi: araç suya düştükten sonra çıkamadı. Nedeni iki hataydı ve düzeltildi: rüzgâr yönü ters okunuyordu,
+dibe düşen araca yüzeye varması için az süre veriliyordu. Düzeltilmiş sürümün rastgele koşul denemesi sürüyor.
+
+Tam görev Gazebo'da da ROS 2 kontrolüyle uyarısız bitti: iki kalkış, iki dalış, kanat su altında hiç açılmadı, tepe yük 18,5 g.
+
 Tekrarlamak için: `python3 tests/rastgele_gorev.py --adet 4 --tohum 5000 --ros` ve `python3 tests/ros_kopma.py`
 
 **Otopilottaki yedek kontrolle** (ROS 2'siz):

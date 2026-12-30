@@ -40,6 +40,11 @@ def ned_frd(q):
     return tuple((s * r[i][0], -s * r[i][1], -s * r[i][2]) for i, s in ((1, 1), (0, 1), (2, -1)))
 
 
+def ruzgar_yonu(v):
+    """MAVROS rüzgârın GİTTİĞİ yönü verir (x doğu, y kuzey); (geldiği yön rad, hız m/s) döndürür."""
+    return math.atan2(-v.x, -v.y), math.hypot(v.x, v.y)
+
+
 class GecisNode(Node):
     def __init__(self):
         super().__init__('gecis_kontrol')
@@ -71,8 +76,7 @@ class GecisNode(Node):
 
     # --- ölçümler
     def ruzgar_al(self, m):
-        v = m.twist.twist.linear  # MAVROS: rüzgârın geldiği yönü gösteren vektör, x doğu, y kuzey
-        self.ruzgar = (math.atan2(v.x, v.y), math.hypot(v.x, v.y))
+        self.ruzgar = ruzgar_yonu(m.twist.twist.linear)
 
     def hizlari_ayarla(self):
         """Kontrolün istediği mesaj hızlarını otopilottan ister; kabul edilene dek dener."""
