@@ -140,6 +140,7 @@ class Dynamics {
   double t = 0;
   // Eyleyici durumları (görselleştirme bunları okur)
   double sweep = 0, air = 0, water = 0, ail = 0, stabR = 0, stabL = 0, rud = 0;
+  double noz = 0;  // su motoru yönü, kuyrukla aynı işaret: + itkiyi yukarı çevirir, burun iner
 
   double Surface(double x, double) const {
     const double a = v.k.count("wave_amp") ? v.k.at("wave_amp") : 0;
@@ -179,6 +180,8 @@ class Dynamics {
     slew(ail, Clamp(c.ail, -1, 1) * v.P("ail_max_deg") * D, r);
     slew(stabR, Clamp(c.stabR, -1, 1) * v.P("stab_max_deg") * D, r);
     slew(stabL, Clamp(c.stabL, -1, 1) * v.P("stab_max_deg") * D, r);
+    const double nm = v.k.count("nozzle_max_deg") ? v.k.at("nozzle_max_deg") : 0;  // 0: sabit nozul
+    slew(noz, Clamp((c.stabR + c.stabL) / 2, -1, 1) * nm * D, r);
     slew(rud, Clamp(c.rud, -1, 1) * v.P("rud_max_deg") * D, r);
     slew(sweep, Clamp(c.sweep, 0, 1) * v.sweepMax, v.sweepMax / v.P("sweep_time") * dt);
     air += (Clamp(c.air, 0, 1) - air) * std::min(1.0, dt / v.P("air_tau"));
@@ -224,17 +227,18 @@ class Dynamics {
     };
 
     // --- pervaneler
-    const V3 pAir(0.513, 0, 0), pWat(-0.762, 0, 0);
+    const V3 pAir(0.513, 0, 0), dWat(std::cos(noz), 0, std::sin(noz));
+    const V3 pWat = V3(-0.703, 0, 0) - 0.059 * dWat;  // mafsal ve pervane
     const double fAirWet = submersion(pAir, 0.05), fWatWet = submersion(pWat, 0.07);
     {
       const double vz = v.P("air_v_zero"), Va = (vb - windB).x();
       o.thrustAir = (1 - fAirWet) * std::max(0.0, v.P("air_thrust_max") * air * (air - std::max(Va, 0.0) / vz));
       apply(pAir, V3(o.thrustAir, 0, 0));
       T.x() -= v.P("air_torque_max") * air * air * (1 - fAirWet);
-      const double vw = v.P("water_v_zero"), Vw = (vb - curB).x();
+      const double vw = v.P("water_v_zero"), Vw = (vb - curB).dot(dWat);
       o.thrustWater = fWatWet * std::max(0.0, v.P("water_thrust_max") * water * (water - std::max(Vw, 0.0) / vw));
-      apply(pWat, V3(o.thrustWater, 0, 0));
-      T.x() += v.P("water_torque_max") * water * water * fWatWet;
+      apply(pWat, o.thrustWater * dWat);
+      T += v.P("water_torque_max") * water * water * fWatWet * dWat;
     }
     // Pervane akımı: momentum teorisi
     const double Rp = v.P("air_prop_d") / 2, Ad = kPi * Rp * Rp;

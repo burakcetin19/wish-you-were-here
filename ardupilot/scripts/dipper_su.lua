@@ -2,7 +2,7 @@
 Dipper su geçiş betiği (ArduPlane 4.7 AP_Scripting).
 
 AUTO görevindeki NAV_SCRIPT_TIME (42702) maddesiyle çağrılır:
-  param1 = 1  sudan kalkış         param3 = bırakılacak irtifa (m)
+  param1 = 1  sudan kalkış         param3 = bırakılacak irtifa (m), param4 = rüzgârın geldiği yön (derece, 0 = bilinmiyor)
   param1 = 2  dal, yüz, çık        param3 = derinlik (m), param4 = yüzme süresi (s)
   param1 = 3  dal ve yüzeye çıkıp yüz (görev sonu)
 
@@ -25,15 +25,16 @@ local function yeni_param(i, ad, v)
   return p
 end
 local P_CIKIS = yeni_param(1, "CIKIS_ACI", 75) -- derece, sudan çıkış yunuslaması
-local P_DALIS = yeni_param(2, "DALIS_ACI", 55) -- derece, havadan dalış yunuslaması (burun aşağı)
-local P_YUZGAZ = yeni_param(3, "YUZME_GAZ", 0.65) -- 0..1, su altı seyir gazı
-local P_HIZLAN = yeni_param(4, "KOSU_M", 3.0) -- m, çıkıştan önce inilecek derinlik
+local P_DALIS = yeni_param(2, "DALIS_ACI", 45) -- derece, havadan dalışta en çok burun aşağı; hedef uçuş yolunun açısıdır
+local P_YUZGAZ = yeni_param(3, "YUZME_GAZ", 0.9) -- 0..1, su altı seyir gazı; kanat katlıyken 1,5 m/s altında burun düşer
+local P_HIZLAN = yeni_param(4, "KOSU_M", 5.5) -- m, çıkıştan önce inilecek derinlik (katlı kanatla burnu 45 dereceye kaldırmak ~3 m ister)
 local P_GPS = yeni_param(5, "GPS_KES", 0) -- 1: SITL'de su altında GPS kesilir (gerçekçi)
-local P_CEKIS = yeni_param(7, "CEKIS_KAT", 0.0) -- burun kaldırırken katlama oranı (0 açık, 1 katlı)
 local P_DEVIR = yeni_param(8, "DEVIR_M", 1.5) -- m, dikeyden yatmaya başlanan irtifa
-local P_ACMA = yeni_param(9, "ACMA_M", -0.4) -- m, çıkışta kanat açmanın başladığı yükseklik
-local P_YUZKAT = yeni_param(10, "YUZME_KAT", 0.2) -- su altı seyirde katlama oranı (trim için kısmen açık)
+local P_ACMA = yeni_param(9, "ACMA_M", -0.2) -- m, çıkışta kanat açmanın başladığı ağırlık merkezi yüksekliği (gövdenin önü dışarıda)
 local P_HAVACI = yeni_param(11, "HAVA_ACI", 65) -- derece, su üstüne çıkar çıkmaz hedef yunuslama
+local P_GIRIS = yeni_param(7, "GIRIS_YET", 0.15) -- 0..1, suya giriş anındaki kuyruk yetkisi
+local P_RUZGAR = yeni_param(10, "RUZGAR_DON", 1) -- 1: su altında rüzgâra dön ki çıkış rüzgâra karşı olsun
+local P_YATIS = yeni_param(12, "HAVA_YATIS", 0.7) -- 0..1, çıkışta kuyruğun yatışa ayırabileceği pay (pervane torkuna karşı)
 local P_DENEME = yeni_param(6, "DENEME", 2) -- çıkış en çok kaç kez denensin
 
 local d2r = math.pi / 180
@@ -44,6 +45,7 @@ local is = nil -- çalışan madde: {id, cmd, a1, a2}
 local faz, faz_t, bas_yon = nil, 0, 0
 local int_p, int_z = 0, 0
 local deneme = 0
+local yuzey_t = nil -- YUZER: yüzeye varılan an
 local ciktim = false -- burun bu çıkışta sudan çıktı mı
 local hiz_z, z_once = nil, 0 -- basınçtan süzülmüş düşey hız (su altında GPS'e güvenilmez)
 local islak_t = nil
@@ -76,7 +78,7 @@ local function yunuslama()
 end
 
 -- Yön kosinüsleriyle tutum kontrolü: dik konumda Euler tekilliği yoktur.
--- havada = true: pervane akımındaki kuyruk için kazançlar; yatışa az, yunuslamaya çok yetki.
+-- havada = true: pervane akımındaki kuyruk için kazançlar. Düşük hızda pervane torkunu kanatçık değil bu kuyruk yener.
 local function tutum(hedef_yunus, yetki, tork_ff, havada)
   local t, y = hedef_yunus * d2r, bas_yon
   local xd, yd = Vector3f(), Vector3f()
@@ -91,13 +93,43 @@ local function tutum(hedef_yunus, yetki, tork_ff, havada)
   local e = (havada and 0.8 or 0.4) * (sinirla(3.0 * hp, -1.6, 1.6) - g:y()) + int_p
   local a = 0.30 * (sinirla(3.0 * hr, -2.0, 2.0) - g:x()) + (tork_ff or 0)
   local r = 0.30 * (sinirla(2.5 * hy, -1.2, 1.2) - g:z())
-  kumanda(yetki * e, yetki * a, yetki * r, havada and 0.35 or 0.6)
+  kumanda(yetki * e, yetki * a, yetki * r, havada and P_YATIS:get() or 0.6)
   return math.abs(hr) / d2r, math.abs(hy) / d2r
+end
+
+-- Basınçtan derinlik tutma: istenen yunuslama. Katlı kanatla burun yavaş döndüğü için sınırlar dardır.
+local function derinlik(z, hedef, alt, ust)
+  local hata = -hedef - z
+  if math.abs(hata) < 0.8 then int_z = sinirla(int_z + hata * 2.0 * DT * 0.001, -12, 12) end
+  hiz_z = hiz_z and hiz_z + 0.04 * ((z - z_once) / (DT * 0.001) - hiz_z) or 0
+  z_once = z
+  return sinirla(10 * hata - 14 * hiz_z + int_z, alt, ust)
+end
+
+-- Arkadan 5 m/s rüzgârla çıkan aracın hava hızı yetmez, geri düşer. Yüzerken yavaşça rüzgâra dön.
+local function aci_sar(a) return math.atan(math.sin(a), math.cos(a)) end
+-- true: çıkışa uygun yönde (rüzgâra 60 dereceden yakın, ya da rüzgâr önemsiz)
+local function ruzgara_don()
+  if P_RUZGAR:get() < 0.5 then return true end
+  local karsi
+  if is.cmd == CMD.KALKIS then -- henüz uçmadı: rüzgârı pilot söyler
+    if is.a2 == 0 then return true end
+    karsi = is.a2 * d2r
+  else
+    local w = ahrs:wind_estimate()
+    if not w or math.sqrt(w:x() ^ 2 + w:y() ^ 2) < 1.5 then return true end
+    karsi = math.atan(-w:y(), -w:x())
+  end
+  local uygun = math.abs(aci_sar(karsi - ahrs:get_yaw_rad())) < 60 * d2r
+  if math.abs(aci_sar(bas_yon - ahrs:get_yaw_rad())) > 25 * d2r then return uygun end -- araç hedefe yetişsin
+  local adim_ = 12 * d2r * DT * 0.001
+  bas_yon = aci_sar(bas_yon + sinirla(aci_sar(karsi - bas_yon), -adim_, adim_))
+  return uygun
 end
 
 local function gec(yeni, mesaj)
   faz, faz_t = yeni, simdi()
-  int_z = 0
+  int_z, yuzey_t, hiz_z = 0, nil, nil
   gcs:send_text(BILGI, "DIP: " .. mesaj)
 end
 
@@ -127,15 +159,17 @@ end
 
 local adim = {}
 
--- Havadan ballistik dalış. Suya girince kuyruk 0,4 s nötr: 16 m/s'de suda yetki ~50 kat artar.
+-- Havadan balistik dalış. Suya girişte hız 0,3 s içinde 17'den 3 m/s'ye düşer. O anda kuyruk çok güçlüdür:
+-- küçük (GIRIS_YET) ve sönümlü bir kumanda, sonradan 5 m derinlik isteyecek toparlanmayı orada yapar.
 function adim.DUSUS(z, s)
-  -- Tam katlıyken kaldırma merkezi ağırlık merkezinin 18 cm gerisindedir: burun aşağı kalır.
-  -- Çarpma geçince kanadı trim konumuna aç.
-  kanat(islak_t and simdi() - islak_t > 0.3 and P_YUZKAT:get() or 1)
+  kanat(1)
   local dal = is.cmd == CMD.BITIR and 2.0 or is.a1
   if z > 0.35 and not islak_t then
     motorlar(0, 0)
-    tutum(-P_DALIS:get(), 0.9)
+    -- Burun uçuş yoluna baksın: girişte 4-8 derece hücum tepe yükü iki katına çıkarır
+    local v = ahrs:get_velocity_NED()
+    local yol = v and math.atan(v:z(), math.sqrt(v:x() ^ 2 + v:y() ^ 2)) / d2r + 5 or 30 -- +5: burnun gecikmesi
+    tutum(-sinirla(yol, 5, P_DALIS:get()), 0.9)
     if s > 15 then gec("YUZER", "UYARI suya ulasilamadi") end
     return
   end
@@ -146,37 +180,35 @@ function adim.DUSUS(z, s)
     gcs:send_text(BILGI, "DIP: suya giris")
   end
   local w = simdi() - islak_t
-  motorlar(0, w > 0.2 and P_YUZGAZ:get() or 0)
-  tutum(z > -dal and -25 or 0, sinirla((w - 0.4) / 0.8, 0, 1))
-  if w > 1.3 then
+  motorlar(0, w > 0.2 and 1 or 0) -- hızı koru: kuyruk ancak akışla tutar
+  tutum(z > -dal + 1 and -5 or 10, w < 0.3 and P_GIRIS:get() or sinirla((w - 0.3) / 0.3, P_GIRIS:get(), 1))
+  if w > 1.0 then
     if is.cmd == CMD.BITIR then gec("YUZER", "gorev sonu: yuzeye cik")
-    else hiz_z, z_once = nil, z gec("YUZ", string.format("yuzme, hedef %.1f m", dal)) end
+    else gec("YUZ", string.format("yuzme, hedef %.1f m", dal)) end
   end
 end
 
 function adim.YUZ(z, s)
-  kanat(P_YUZKAT:get())
-  motorlar(0, P_YUZGAZ:get())
-  local hata = -is.a1 - z
-  if math.abs(hata) < 0.8 then int_z = sinirla(int_z + hata * 2.0 * DT * 0.001, -12, 12) end
-  hiz_z = hiz_z and hiz_z + 0.04 * ((z - z_once) / (DT * 0.001) - hiz_z) or 0
-  z_once = z
-  tutum(sinirla(16 * hata - 14 * hiz_z + int_z, -30, 30), 1)
-  if s > is.a2 then gec("BATIR", "cikis kosusu") end
+  kanat(1)
+  motorlar(0, z < -is.a1 - 0.7 and 1 or P_YUZGAZ:get())
+  local uygun = ruzgara_don()
+  tutum(derinlik(z, is.a1, -15, 20), 1)
+  if s > is.a2 and (uygun or s > is.a2 + 30) then gec("BATIR", "cikis kosusu") end
 end
 
 -- Çıkış için yeterli koşu mesafesi: hedef derinliğe in.
 function adim.BATIR(z, s)
   local derin = P_HIZLAN:get()
-  kanat(z < -derin - 1 and P_CEKIS:get() or 1) -- fazla indiyse burnu kaldırabilmek için aç
+  kanat(1)
   motorlar(0, 1)
   if s < 2 and math.abs(yunuslama()) < 60 then bas_yon = ahrs:get_yaw_rad() end -- eldeki yön yeterli
-  -- Hedef derinliğin altında düzleş: yeniden denemede önce yön ve yatış toplanır
-  local yatis, yon = tutum(z > -derin and -35 or sinirla(-8 * (derin + 0.5 + z), 0, 20), sinirla(s / 0.8, 0, 1))
-  if z < -derin and yatis < 15 and yon < 20 then
-    gec("CIKIS", "tirman, burun " .. math.floor(P_CIKIS:get()))
+  local uygun = s < 2 or ruzgara_don()
+  -- Katlı kanatla burun yavaş kalkar: dik dalan araç dibe vurur. Sığ açıyla in, düzleş, sonra tırman.
+  local yatis, yon = tutum(derinlik(z, derin + 0.3, -16, 15), sinirla(s / 0.8, 0, 1))
+  if z < -derin and yunuslama() > -4 and yatis < 15 and yon < 30 and (uygun or s > 40) then
+    gec("CIKIS", "tirman")
     ciktim = false
-  elseif s > 25 then gec("YUZER", "UYARI batamadi, yuzuyor") end
+  elseif s > 50 then gec("YUZER", "UYARI batamadi, yuzuyor") end
 end
 
 function adim.CIKIS(z, s)
@@ -184,15 +216,13 @@ function adim.CIKIS(z, s)
   local burun = z + 0.513 * math.sin(yun * d2r)
   local hava = burun > 0.12 and 1 or 0
   motorlar(hava, z < 0.9 and 1 or 0)
-  -- Tam katlı kanadın basınç merkezi çok geridedir ve burnu bastırır. Burnu kaldırırken
-  -- kısmen aç, dikleşince sürüklemeyi azaltmak için katla, su üstüne çıkınca tam aç.
-  kanat(z > P_ACMA:get() and 0 or (yun < 60 and P_CEKIS:get() or 1))
+  kanat(z > P_ACMA:get() and 0 or 1) -- kanat yalnız su üstüne çıkınca açılır
   if hava == 1 and not ciktim then
     ciktim = true
     int_p = 0 -- su altında biriken burun-yukarı integrali havada takla attırır
   end
   -- Pervane tepki torku gövdeyi sola yatırır; ileri besleme
-  tutum(z > 0.4 and P_HAVACI:get() or P_CIKIS:get(), 1, hava * 0.3, z > 0.7)
+  tutum(z > 0.4 and P_HAVACI:get() or P_CIKIS:get(), 1, hava * 0.45, z > 0.7)
   if z > 0.3 then gps(true) end
   if z > P_DEVIR:get() then
     gec("DEVRIL", "sudan cikti, hizlaniyor")
@@ -217,7 +247,7 @@ function adim.DEVRIL(z, s)
   -- ve kanatçıklar pervane torkunu yenemez.
   local hedef = math.min(P_HAVACI:get(), sinirla(62 - 3.8 * hiz, 8, 60))
   if hiz > 15 then hedef = 13 end -- hız tamam, tırman
-  local yatis = tutum(hedef, 1, 0.3 * sinirla(1 - hiz / 15, 0, 1), hiz < 9)
+  local yatis = tutum(hedef, 1, 0.55 * sinirla(1 - hiz / 15, 0, 1), hiz < 13)
   local yun = yunuslama()
   -- ArduPlane'e ancak düzgün bir uçuş durumunda bırak
   if hiz > 15 and yun > 0 and yun < 35 and yatis < 30 and z > (is.cmd == CMD.KALKIS and is.a1 or 8) then
@@ -226,11 +256,26 @@ function adim.DEVRIL(z, s)
   elseif s > 25 then bitir("UYARI hizlanma suresi doldu") end
 end
 
+-- Kanat katlı yüzeye çık; orada bir kez aç: açık kanatla düz ve GNSS su üstünde yüzer.
 function adim.YUZER(z, s)
-  kanat(s > 2 and 0 or 1)
-  motorlar(0, 0)
-  kumanda(0, 0, 0)
-  if s > 8 then
+  if not yuzey_t then
+    kanat(1)
+    motorlar(0, 1)
+    ruzgara_don()
+    tutum(25, 1)
+    if z > -0.25 or s > 35 then yuzey_t = s end
+    return
+  end
+  -- Katlıyken burun ağırdır: kanat açılana dek motor ve kuyruk burnu yukarıda tutar
+  kanat(0)
+  if s - yuzey_t < 1.5 then
+    motorlar(0, 0.7)
+    tutum(12, 1)
+  else
+    motorlar(0, 0)
+    kumanda(0, 0, 0)
+  end
+  if s - yuzey_t > 7 then
     gps(true)
     if is.cmd == CMD.BITIR then arming:disarm() end
     bitir("yuzeyde")

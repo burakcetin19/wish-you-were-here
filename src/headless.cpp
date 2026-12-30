@@ -7,7 +7,7 @@ using namespace dipper;
 
 int main(int argc, char **argv) {
   std::string model = "models/dipper", log;
-  double tEnd = 1e9, seabed = -8;
+  double tEnd = 1e9, seabed = -12;
   int port = 9002;
   for (int i = 1; i + 1 < argc; i += 2) {
     const std::string a = argv[i];

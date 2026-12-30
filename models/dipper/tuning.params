@@ -29,6 +29,7 @@ servo_rate       7.0     # rad/s
 ail_max_deg      20
 stab_max_deg     18
 rud_max_deg      22
+nozzle_max_deg   25      # su motorunun kuyrukla birlikte yönlenme açısı; 0 = CAD'deki sabit nozul (README, bulgu 1)
 
 # Ortam
 wind_n 0

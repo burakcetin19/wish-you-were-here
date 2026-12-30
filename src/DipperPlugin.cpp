@@ -36,12 +36,12 @@ class DipperPlugin : public sim::System, public sim::ISystemConfigure, public si
       dyn_.reset();
       return;
     }
-    seabed_ = sdf->Get<double>("seabed_z", -8.0).first;
+    seabed_ = sdf->Get<double>("seabed_z", -12.0).first;
     chaseName_ = sdf->Get<std::string>("chase_model", "").first;
     link_ = sim::Link(model_.LinkByName(ecm, "base_link"));
     link_.EnableVelocityChecks(ecm, true);
     for (const char *n : {"kanat_sag", "kanat_sol", "kanatcik_sag", "kanatcik_sol", "kuyruk_sag", "kuyruk_sol",
-                          "dumen", "gobek", "pala_1", "pala_2", "su_pervanesi"}) {
+                          "dumen", "nozul", "gobek", "pala_1", "pala_2", "su_pervanesi"}) {
       sim::Joint j(model_.JointByName(ecm, std::string(n) + "_joint"));
       if (!j.Valid(ecm)) { gzerr << "[Dipper] eklem yok: " << n << std::endl; continue; }
       j.EnablePositionCheck(ecm, true);
@@ -108,6 +108,7 @@ class DipperPlugin : public sim::System, public sim::ISystemConfigure, public si
     Track(ecm, "kuyruk_sag", -d.stabR, dt);
     Track(ecm, "kuyruk_sol", -d.stabL, dt);
     Track(ecm, "dumen", d.rud, dt);
+    Track(ecm, "nozul", -d.noz, dt);
     // Palalar motor dururken veya suda geriye katlanır. Dönüş hızı göz için yavaşlatılmıştır.
     const bool spin = d.air > 0.03;
     fold_ += Clamp((spin ? 0.0 : 1.08) - fold_, -4 * dt, 4 * dt);
@@ -156,7 +157,7 @@ class DipperPlugin : public sim::System, public sim::ISystemConfigure, public si
   std::unique_ptr<CsvLog> csv_;
   Command cmd_;
   std::optional<V3> prevV_;
-  double airspeed_ = 0, seabed_ = -8, fold_ = 1.08;
+  double airspeed_ = 0, seabed_ = -12, fold_ = 1.08;
   std::string chaseName_;
   sim::Entity chase_{sim::kNullEntity};
   V3 camP_ = V3::Zero();

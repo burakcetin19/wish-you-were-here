@@ -25,7 +25,7 @@ def wp(seq, cmd, p=(0, 0, 0, 0), lat=0.0, lon=0.0, alt=0.0):
                                               int(lat * 1e7), int(lon * 1e7), float(alt), 0)
 
 
-def build(home, kind, depth, swim):
+def build(home, kind, depth, swim, wind_from=0):
     """Doğu/kuzey ofsetleriyle (m) görev. Araç kuzeye bakarak yüzerken başlar."""
     lat0, lon0 = home
     k = 111319.5
@@ -40,19 +40,22 @@ def build(home, kind, depth, swim):
         items.append(wp(len(items), cmd, p, la, lo, alt))
 
     W = M.MAV_CMD_NAV_WAYPOINT
-    add(NAV_SCRIPT_TIME, (1, 0, 12, 0), pos=False)            # sudan kalk
+    add(NAV_SCRIPT_TIME, (1, 0, 12, wind_from), pos=False)    # sudan kalk
     add(W, e=0, n=230, alt=30)
     add(W, e=-170, n=260, alt=35)
     add(W, e=-190, n=-160, alt=30)
     if kind == "tam":
-        add(W, e=-20, n=-190, alt=16)
-        add(W, e=0, n=-30, alt=12)                            # alçal, kuzeye hizalan
+        add(W, e=-20, n=-190, alt=7)
+        add(M.MAV_CMD_DO_CHANGE_SPEED, (0, 15.5, -1, 0), pos=False)  # yavaş ve alçak yaklaş: çarpma yükü hızla artar
+        add(W, e=0, n=-60, alt=6)                             # alçal, kuzeye hizalan
         add(NAV_SCRIPT_TIME, (2, 0, depth, swim), pos=False)  # dal, yüz, çık
+        add(M.MAV_CMD_DO_CHANGE_SPEED, (0, 18, -1, 0), pos=False)
         add(W, e=0, n=300, alt=30)
         add(W, e=-170, n=320, alt=30)
         add(W, e=-190, n=-160, alt=25)
-        add(W, e=-20, n=-190, alt=14)
-        add(W, e=0, n=-30, alt=11)
+        add(W, e=-20, n=-190, alt=7)
+        add(M.MAV_CMD_DO_CHANGE_SPEED, (0, 15.5, -1, 0), pos=False)
+        add(W, e=0, n=-60, alt=6)
         add(NAV_SCRIPT_TIME, (3, 0, 0, 0), pos=False)         # dal, yüzeye çık, bitir
     else:
         add(M.MAV_CMD_NAV_LOITER_UNLIM, e=-100, n=50, alt=30)
@@ -138,10 +141,12 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--baglan", default="tcp:127.0.0.1:5760")
     ap.add_argument("--gorev", choices=["tam", "kalkis"], default="tam")
-    ap.add_argument("--derinlik", type=float, default=2.5)
-    ap.add_argument("--yuzme", type=float, default=15, help="su altında geçecek süre, s")
+    ap.add_argument("--derinlik", type=float, default=3.0)
+    ap.add_argument("--yuzme", type=float, default=25, help="su altında geçecek süre, s")
     ap.add_argument("--gps-kes", action="store_true", help="su altında GPS'i kes (gerçekçi)")
     ap.add_argument("--param", action="append", default=[], metavar="AD=DEGER", help="ör. --param DIP_CIKIS_ACI=85")
+    ap.add_argument("--ruzgar", type=float, default=0, metavar="DERECE",
+                    help="rüzgârın geldiği yön (360 = kuzey); ilk kalkış ona karşı yapılır, 0 = bilinmiyor")
     ap.add_argument("--sure", type=float, default=600, help="en çok bekleme, s (gerçek zaman)")
     a = ap.parse_args()
 
@@ -162,7 +167,7 @@ def main():
 
     for p in [f"DIP_GPS_KES={int(a.gps_kes)}"] + a.param:
         v.set_param(*p.split("=", 1))
-    v.upload(build(pos, a.gorev, a.derinlik, a.yuzme))
+    v.upload(build(pos, a.gorev, a.derinlik, a.yuzme, a.ruzgar))
     print("Görev yüklendi", flush=True)
     for _ in range(60):
         if v.command(M.MAV_CMD_COMPONENT_ARM_DISARM, 1) == 0:
@@ -198,7 +203,7 @@ def main():
     print(f"En derin {z_min:.1f} m, en yüksek {z_max:.1f} m")
     bad = [t for t in v.texts if "UYARI" in t or "HATA" in t]
     bitti = "yuzeyde" if a.gorev == "tam" else "Reached waypoint #4"
-    ok = armed_seen and any(bitti in t for t in v.texts) and not any("HATA" in t for t in v.texts)
+    ok = armed_seen and any(bitti in t for t in v.texts) and not any("HATA" in t or "basarisiz" in t for t in v.texts)
     print(("GÖREV TAMAM" if ok else "GÖREV TAMAMLANMADI") + (f", {len(bad)} uyarı" if bad else ""))
     return 0 if ok else 1
 

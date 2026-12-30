@@ -6,7 +6,7 @@ import numpy as np
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 rng = np.random.default_rng(7)
-DEPTH = 8.0
+DEPTH = 12.0  # katlı kanatla dalıştan toparlanmak 5-6 m ister
 
 
 def seabed(path, size=500, n=110):
@@ -70,7 +70,7 @@ def main():
     # Su: yüzey + altında yarı saydam katmanlar. Üstten bakınca derin mavi, içindeyken uzaklık sisi verir.
     # Gazebo'da hacimsel su yok; bu yalnız görüntüdür, fizik src/dipper_core.hpp içindedir.
     su = []
-    for i, (z, alpha) in enumerate([(-0.01, 0.45)] + [(-0.8 - 1.0 * k, 0.16) for k in range(8)]):
+    for i, (z, alpha) in enumerate([(-0.01, 0.45)] + [(-0.8 - 1.3 * k, 0.14) for k in range(9)]):
         su.append(f"<visual name='su_{i}'><cast_shadows>false</cast_shadows><transparency>{1-alpha:.2f}</transparency>"
                   f"<pose>0 80 {z:.2f} 0 0 0</pose><geometry><box><size>3000 3000 0.004</size></box></geometry>"
                   f"{mat(.02, .22, .32, 1, .5 if i == 0 else 0, .30 if i == 0 else .10)}</visual>")

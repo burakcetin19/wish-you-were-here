@@ -196,8 +196,9 @@ def build_meshes():
     m.revolve("beyaz", smooth([[38, 12], [35.5, 40], [27, 72], [17, 104], [13.7, 120]]))
     m.revolve("karbon", [[12.5, 118], [12.5, 548]])
     m.revolve("beyaz", smooth([[12.6, 545], [16.6, 575], [18.3, 610], [18.5, 660], [18.6, 703]]))
+    fuselage, m = m, Mesh()
+    # yönlenen su motoru: motor, nozul (iç ve dış yüz) ve dört kol; mafsal x = -0,703
     m.revolve("metal", [[18, 703], [18, 742], [16, 744], [0, 744]])
-    # nozul (iç ve dış yüz) ve dört kol
     m.revolve("turuncu", np.vstack([[[36.5, 750], [36.5, 778], [37.4, 786], [38.6, 786]],
                                     smooth([[41, 766], [42, 750], [40, 741], [38, 743], [36.5, 750]])]))
     m.revolve("turuncu", [[20.3, 716], [20.3, 742]])
@@ -208,6 +209,8 @@ def build_meshes():
         for (x0, x1, z0, z1) in [(18.7, 39.2, -1.3, 1.3)]:
             q = [r(x0, z0), r(x1, z0), r(x1, z1), r(x0, z1)]
             m.loft("turuncu", [[[x, y, z] for x, z in q] for y in (739, 749)])
+    tri["nozul"] = m.write("nozul", origin=(-0.703, 0, 0))
+    m = fuselage
     # karın bölmesi (sonar + kamera)
     half = smooth([[0, -300], [17, -288], [27, -256], [27, -205], [18, -163], [0, -122]], 5)
     pl = np.vstack([half, np.c_[-half[::-1, 0], half[::-1, 1]][1:-1]])
@@ -467,7 +470,7 @@ def sdf(base, wing):
                       f"<dynamics><damping>0.0002</damping></dynamics></axis></joint>")
 
     # hafif hareketli parçaların kütlesi gövdeden düşülür
-    n_tiny = 9
+    n_tiny = 10
     mb = base[0] - n_tiny * 0.004
     links.append("<link name='base_link'>" + inertial(mb, base[1], base[2]) + visual("govde") +
                  "<collision name='tup'><pose>0.02 0 0 0 1.5708 0</pose><geometry><cylinder><radius>0.038</radius>"
@@ -494,7 +497,8 @@ def sdf(base, wing):
     child("gobek", "0.513 0 0 0 0 0", tiny(), visual("gobek"), "1 0 0")
     child("pala_1", "0 -0.026 0 0 0 0", tiny(), visual("pala_1"), "0 0 1", parent="gobek", lo=-1.4, hi=0.05)
     child("pala_2", "0 0.026 0 0 0 0", tiny(), visual("pala_2"), "0 0 1", parent="gobek", lo=-0.05, hi=1.4)
-    child("su_pervanesi", "-0.762 0 0 0 0 0", tiny(), visual("su_pervanesi"), "1 0 0")
+    child("nozul", "-0.703 0 0 0 0 0", tiny(), visual("nozul"), "0 1 0", lo=-0.6, hi=0.6)
+    child("su_pervanesi", "-0.059 0 0 0 0 0", tiny(), visual("su_pervanesi"), "1 0 0", parent="nozul")
     body = "\n    ".join(links + joints)
     with open(f"{OUT}/model.sdf", "w") as f:
         f.write(f"""<?xml version='1.0'?>

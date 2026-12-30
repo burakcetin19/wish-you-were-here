@@ -5,8 +5,9 @@ Otopilot gerçek ArduPlane 4.7.2, 3D ortam Gazebo Harmonic. Araç bir araştırm
 
 ![Sudan çıkış](docs/gorev.gif)
 
-Gösteri görevi şöyle ilerler: suda yüzerken başlar, batıp hızlanır, dik çıkar, kanatlarını açar, 30 m'de tur atar,
-kanatlarını katlayıp dalar, 2,5 m derinlikte 15 s yüzer, yeniden havalanır, bir tur daha atıp suya döner.
+Gösteri görevi şöyle ilerler: suda yüzerken başlar, kanatlarını katlayıp batar, hızlanıp sudan çıkar, kanatlarını açar,
+30 m'de tur atar, kanatlarını katlayıp dalar, 25 s su altında yüzer, yeniden havalanır, bir tur daha atıp suya döner.
+**Kanatlar su altında hep kapalıdır**; yalnız gövde yüzeyi delerken ve yüzeyde açılır.
 
 ![Uçuş kaydı](docs/ucus.png)
 
@@ -43,10 +44,11 @@ Denenecek seçenekler:
 ```bash
 ./scripts/calistir.sh --derinlik 4 --yuzme 30        # daha derin, daha uzun
 ./scripts/calistir.sh --gps-kes                      # su altında GPS yok (gerçekte de olmaz)
-./scripts/calistir.sh --param DIP_CIKIS_ACI=60       # çıkış açısını değiştir
+./scripts/calistir.sh --ruzgar 220                   # rüzgâr 220 dereceden geliyor: ilk kalkışı ona karşı yap
 ```
 
 Rüzgâr, akıntı, dalga ve itki değerleri `models/dipper/tuning.params` içindedir. Değiştirince yeniden derlemek gerekmez.
+Rüzgâr verirseniz ilk kalkış için `--ruzgar` ile yönünü de söyleyin. Sonraki çıkışlarda araç rüzgârı kendi ölçer ve su altında ona döner.
 
 ## Nasıl çalışıyor
 
@@ -57,6 +59,7 @@ Rüzgâr, akıntı, dalga ve itki değerleri `models/dipper/tuning.params` için
 | `src/ardupilot_json.hpp` | ArduPilot'un JSON SITL protokolü (UDP 9002, kilitli adım) |
 | `ardupilot/scripts/dipper_su.lua` | Dalış, yüzme ve çıkış durum makinesi. **Otopilotun içinde** çalışır |
 | `ardupilot/dipper.param` | Araç ayarları |
+| `tools/video_kurgu.py` | Videoya evre ve ölçüm yazılarını ekler (`--video` kendisi çağırır) |
 | `scripts/gorev.py` | Görevi yükler, arm eder, izler |
 | `tools/generate_model.py` | 3D modeli, kütleyi ve ataleti CAD ölçülerinden üretir |
 
@@ -69,14 +72,17 @@ Kanallar: 1 kanatçık, 2 sol kuyruk, 3 hava motoru, 4 sağ kuyruk, 5 dümen, 6 
 
 Rastgele koşul: ±5 m/s rüzgâr (her eksende), ±0,3 m/s akıntı, 20 cm'ye kadar dalga genliği, itkide ±%8 sapma.
 
-| Sınav (tam görev, Gazebo'suz hızlı fizik) | Biten görev | Uyarısız |
-|---|---|---|
-| Ayar yapılırken kullanılan 12 koşul | 12/12 | 12/12 |
-| Görülmemiş 12 koşul, su altında GPS yok | 12/12 | 10/12 |
-| Görülmemiş 9 koşul daha | 9/9 | 8/9 |
+| Tam görev, Gazebo'suz hızlı fizik, su altında GPS yok | Biten görev | Uyarısız | Kanat su altında hep kapalı |
+|---|---|---|---|
+| Ayar yapılırken kullanılan 21 koşul | 21/21 | 20/21 | 21/21 |
+| Görülmemiş 24 koşul | 24/24 | 22/24 | 22/24 |
+| Aynı 24 koşul, tekrar | 24/24 | 22/24 | 22/24 |
+| Aynı 24 koşul, CAD'deki sabit nozulla | 21/24 | 15/24 | 19/24 |
 
-Uyarılı üç görevde güçlü yan rüzgâr aracı çıkıştan hemen sonra suya düşürdü; betik yeniden hizalanıp ikinci denemede çıktı.
-Tekrarlamak için: `python3 tests/rastgele_gorev.py --adet 12 --tohum 500 --gps-kes`
+Uyarılı görevlerde araç çıkıştan 1-3 s sonra yana yatıp suya geri düştü ve ikinci denemede çıktı. Yaklaşık 12 görevde bir
+oluyor, tekrarda başka koşullara denk geliyor. Simülasyonda araç kırılmaz; kayıttaki yük (100 g'nin üstü) gerçek aracı kırardı.
+Kanadın su altında açık göründüğü görevler de bunlardır: araç kanadı açıkken düşmüştür.
+Tekrarlamak için: `python3 tests/rastgele_gorev.py --adet 24 --tohum 5000 --gps-kes`
 
 @GAZEBO@
 
@@ -84,19 +90,26 @@ Tekrarlamak için: `python3 tests/rastgele_gorev.py --adet 12 --tohum 500 --gps-
 
 Bunlar modelin sonuçlarıdır, ölçüm değil. Yine de gerçek araca geçmeden bakmaya değer:
 
-1. **Asılıyken pervane torku yatış kumandasından güçlü.** 5 m/s'nin altında tek pervane 2,2 N·m tork verir; kanatçık ve
-   kuyruk birlikte bunu karşılayamaz. Betik bu yüzden dikeyde beklemez, burnu hızla indirip hız kazanır. En çok sorun çıkaran
-   konu buydu; ters dönen çift pervane kökten çözer.
-2. **Kanat katlıyken burun aşağı kaçıyor.** Kaldırma merkezi ağırlık merkezinin 18 cm gerisinde kalıyor. Düşük hızda kuyruk
-   bunu yenemiyor ve araç dibe gidiyor. Betik su altında kanadı büyük ölçüde açarak (%20 katlama) dengeler; ağırlığı geriye almak veya buruna hacim eklemek daha iyi olur.
-3. **Suya giriş sert.** 16 m/s ve 55° ile girişte tepe ivme yaklaşık 12,6 g. Kanat kökü ve katlama mekanizması buna göre hesaplanmalı.
-4. **Su altında yavaş.** Tam gaz, katlı kanatla 2,3 m/s; Dipper prototipi 3 m/s'ye ulaşmış.
+1. **Kanat katlıyken burun aşağı kaçıyor ve araç zor dönüyor.** Kaldırma merkezi ağırlık merkezinin 18 cm gerisine kayıyor;
+   geriye katlanan kanatlar da rüzgâr gülü gibi davranıyor. Burnu 45 dereceye kaldırmak birkaç metre derinlik, dalıştan
+   toparlanmak 5-6 m istiyor. **En az 10-12 m derin su gerekir.** Bunun için modele CAD'de olmayan bir parça eklendi: su motoru
+   kuyrukla birlikte 25 derece yönleniyor. Kuyrukla arasındaki boşluk CAD'de denetlenmedi. CAD'deki hâle dönmek için
+   `tuning.params` içinde `nozzle_max_deg 0` yazın; sonucu yukarıdaki tabloda. Ağırlığı geri, hacmi öne almak da işe yarar.
+2. **Çıkışta pervane torku yatış kumandasını zorluyor.** 5 m/s'nin altında tek pervane 2,2-2,5 N·m tork verir ve araç
+   50-60 dereceye kadar yatar. Geri düşmelerin nedeni bu. Ters dönen çift pervane kökten çözer.
+3. **Çıkış rüzgâra karşı olmalı.** Arkadan 5 m/s rüzgârda kanat tutmuyor ve araç geri düşüyor.
+4. **Suya giriş çok sert.** Rüzgârsız görevde yaklaşık 21 g, denenen koşullarda 17-44 g (10 ms ortalaması). Hızla artıyor;
+   burnun uçuş yolundan 4-8 derece sapması tepe yükü iki katına çıkarıyor. Betik bu yüzden yavaş, alçak ve hizalı girer.
+   Kanat kökü ve katlama mekanizması buna göre hesaplanmalı.
+5. **Su altında yavaş.** Tam gaz, katlı kanatla 2,3 m/s; Dipper prototipi 3 m/s'ye ulaşmış.
 
 ## Sınırlar
 
 - Kütle ve geometri CAD'den gelir. İtki, sürükleme ve servo hızları **tahmindir** (`tuning.params`). Ölçtükçe güncelleyin.
 - Hava pervanesinin kısmen sudayken davranışı, su sıçraması, sızdırmazlık ve kanat esnemesi modellenmedi.
 - Su altında irtifa, SITL'in barometresinden gelir. Gerçek araçta su basınç sensörü gerekir.
+- Görev bittikten sonra motorsuz yüzen araç, arkadan 6 m/s rüzgâr ve dalgada devrilebiliyor.
+- Deniz tabanına çarpmak hasar vermez, araç yalnızca durur. Taban 12 m'dedir.
 - Su yüzeyi yalnız görüntüdür; dalga yüksekliği fizikte vardır ama ekranda görünmez.
 - Gazebo'daki takip ve alt kamera ekran kartı ister. Yavaşsa `--ekransiz` veya `--hizli` kullanın.
 
