@@ -1,0 +1,5 @@
+build/
+kayit/
+.indirilen/
+__pycache__/
+*.pyc

@@ -1,0 +1,40 @@
+newmtl karbon
+Ka 0.13 0.14 0.15
+Kd 0.13 0.14 0.15
+Ks 0.25 0.25 0.25
+Ns 40
+d 1
+illum 2
+
+newmtl metal
+Ka 0.62 0.65 0.68
+Kd 0.62 0.65 0.68
+Ks 0.25 0.25 0.25
+Ns 40
+d 1
+illum 2
+
+newmtl turuncu
+Ka 0.94 0.42 0.08
+Kd 0.94 0.42 0.08
+Ks 0.25 0.25 0.25
+Ns 40
+d 1
+illum 2
+
+newmtl beyaz
+Ka 0.93 0.94 0.92
+Kd 0.93 0.94 0.92
+Ks 0.25 0.25 0.25
+Ns 40
+d 1
+illum 2
+
+newmtl cam
+Ka 0.35 0.55 0.65
+Kd 0.35 0.55 0.65
+Ks 0.25 0.25 0.25
+Ns 40
+d 1
+illum 2
+

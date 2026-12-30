@@ -1,0 +1,62 @@
+#!/bin/bash
+# Gazebo + ArduPlane SITL + görev. Ctrl+C hepsini kapatır.
+#   ./scripts/calistir.sh                    3D pencere ile tam görev
+#   ./scripts/calistir.sh --gorev kalkis     yalnız sudan kalkış
+#   ./scripts/calistir.sh --elle             görevi başlatma (QGroundControl/MAVProxy ile kendin uç)
+#   ./scripts/calistir.sh --ekransiz         pencere yok, Gazebo sunucusu
+#   ./scripts/calistir.sh --video            takip kamerasını kayit/son/dipper.mp4 olarak kaydet
+#   ./scripts/calistir.sh --hizli            Gazebo yok, yalnız fizik; ~20 kat hızlı
+# Kalan seçenekler scripts/gorev.py'ye gider (--derinlik, --yuzme, --gps-kes, --param ...).
+source "$(dirname "$0")/ortak.sh"
+MOD=3d; ELLE=0; VIDEO=0; ARG=()
+for a in "$@"; do case "$a" in
+  --elle) ELLE=1;; --video) VIDEO=1;; --ekransiz) MOD=sunucu;; --hizli) MOD=hizli;; -h|--help) sed -n '2,9p' "$0"; exit 0;; *) ARG+=("$a");;
+esac; done
+AP="$(arduplane_bul)" && [ -x "$KOK/build/dipper_headless" ] || { echo "Önce: ./scripts/kur.sh"; exit 1; }
+
+CIKTI="$KOK/kayit/$(date +%Y%m%d_%H%M%S)"; mkdir -p "$CIKTI/scripts"
+cp "$KOK"/ardupilot/scripts/*.lua "$CIKTI/scripts/"
+ln -sfn "$CIKTI" "$KOK/kayit/son"
+export DIPPER_LOG="$CIKTI/ucus.csv"
+export GZ_SIM_SYSTEM_PLUGIN_PATH="$KOK/build${GZ_SIM_SYSTEM_PLUGIN_PATH:+:$GZ_SIM_SYSTEM_PLUGIN_PATH}"
+export GZ_SIM_RESOURCE_PATH="$KOK/models${GZ_SIM_RESOURCE_PATH:+:$GZ_SIM_RESOURCE_PATH}"
+
+PID=()
+video() { gz service -s /dipper/video --reqtype gz.msgs.VideoRecord --reptype gz.msgs.Boolean --timeout 20000 --req "$1" >/dev/null 2>&1; }
+temizle() { trap - EXIT INT TERM; set +m
+  [ $VIDEO = 1 ] && video "stop: true" && sleep 3
+  for p in "${PID[@]}"; do kill -INT -- "-$p" 2>/dev/null || kill "$p" 2>/dev/null; done; sleep 1
+  for p in "${PID[@]}"; do kill -KILL -- "-$p" 2>/dev/null; done; echo "Kayıt: $CIKTI"; }
+trap temizle EXIT; trap 'exit 130' INT TERM
+set -m  # her arka plan işi kendi süreç grubunda
+case $MOD in
+  3d)     cd "$CIKTI"; gz sim -r --gui-config "$KOK/worlds/arayuz.config" "$KOK/worlds/dipper_deniz.sdf" >"$CIKTI/gazebo.log" 2>&1 & ;;
+  sunucu) cd "$CIKTI"; gz sim -s -r "$KOK/worlds/dipper_deniz.sdf" >"$CIKTI/gazebo.log" 2>&1 & ;;
+  hizli)  "$KOK/build/dipper_headless" --model "$KOK/models/dipper" --log "$DIPPER_LOG" >"$CIKTI/gazebo.log" 2>&1 & ;;
+esac
+SIM=$!; PID+=($SIM)
+HIZ=1; [ $MOD = hizli ] && HIZ=20
+( cd "$CIKTI" && exec "$AP" --model JSON:127.0.0.1 --speedup $HIZ --defaults "$KOK/ardupilot/dipper.param" \
+    --home 36.95,28.10,0,0 -w ) >"$CIKTI/arduplane.log" 2>&1 &
+PID+=($!)
+echo "Kayıt klasörü: $CIKTI"
+if [ $MOD = 3d ]; then  # ana görünüm aracı izlesin
+  ( for _ in $(seq 60); do
+      timeout 5 gz service -l 2>/dev/null | grep -q '^/gui/follow$' && break; sleep 1
+    done
+    b() { gz service -s "$1" --reqtype "gz.msgs.$2" --reptype gz.msgs.Boolean --timeout 5000 --req "$3" >/dev/null 2>&1; }
+    b /gui/follow/offset Vector3d 'x: -4.5, y: -2.5, z: 1.6'
+    b /gui/follow StringMsg 'data: "dipper"' ) &
+  PID+=($!)
+fi
+if [ $VIDEO = 1 ] && [ $MOD != hizli ]; then
+  for _ in $(seq 30); do video "start: true, format: \"mp4\", save_filename: \"$CIKTI/dipper.mp4\"" && break; sleep 1; done
+fi
+if [ $ELLE = 1 ]; then
+  echo "SITL hazır: tcp:127.0.0.1:5760. Örnek: mavproxy.py --master tcp:127.0.0.1:5760 --console --map"
+  wait $SIM
+else
+  python3 "$KOK/scripts/gorev.py" "${ARG[@]}" 2>&1 | tee "$CIKTI/gorev.log"; S=${PIPESTATUS[0]}
+  [ $MOD = 3d ] && { echo "Gazebo açık kalıyor; kapatmak için Ctrl+C."; wait $SIM; }
+  exit "$S"
+fi
