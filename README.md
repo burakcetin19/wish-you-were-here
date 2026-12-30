@@ -311,7 +311,7 @@ sudaysa yüzeye çıkarıp bekletir, havadaysa uçurmaya çalışır. Gerçek ar
 - İtki, sürükleme ve servo hızları **tahmin**. Gerçek araçla veya havuz deneyiyle karşılaştırma yapılmadı.
 - Kuvvetler dilim formülleriyle bulunur, akışkan çözülmez (CFD yok). Sıçrama, hava kabarcığı, kavitasyon ve kanatla gövdenin birbirini etkilemesi modelde yok.
 - Kanat esnemesi, sızdırmazlık ve kırılma yok. Araç gerçekte parçalanacağı bir çarpmadan sonra simülasyonda yoluna devam eder.
-- Kalkış her koşulda ilk denemede olmuyor: yaklaşık 12 görevde bir araç suya geri düşüp ikinci denemede çıkıyor.
+- Kalkış her koşulda ilk denemede olmuyor. Rüzgârlı denemelerde araç ROS 2 kontrolüyle 12 görevin 3'ünde, yedek kontrolle 24 görevin 2'sinde suya geri düştü; hepsinde yeniden çıktı.
 - Su altında derinlik SITL'in barometresinden gelir. Gerçek araca su basınç sensörü takmak gerekir.
 - Su yüzeyi yalnız görüntüdür: dalga fizikte vardır, ekranda görünmez.
 
@@ -384,18 +384,18 @@ Rastgele koşul: ±5 m/s rüzgâr (her eksende), ±0,3 m/s akıntı, 20 cm'ye ka
 
 | Deneme | Sonuç |
 |---|---|
-| Rastgele koşulda tam görev | 6/6 bitti. İkisinde araç ilk kalkışta suya geri düştü ve yeniden çıktı |
-| Kanat su altında | 5/6 görevde hep kapalı; birinde araç kanadı açıkken düştü, 0,4 s sonra kapandı |
+| Rastgele koşulda tam görev | 12/12 bitti, 9'u uyarısız. Üçünde araç çıkışta suya geri düştü ve yeniden çıktı |
+| Kanat su altında hep kapalı | 12/12 |
 | Yüzerken `gecis_kontrol` zorla kapatıldı | Yedek kontrol aracı kanadı kapalı yüzeye çıkardı |
 | Sudan yeni çıkmışken zorla kapatıldı | Yedek kontrol devraldı, araç uçmayı sürdürdü (tek deneme) |
 | Dalış elle istendi, yüzerken iptal edildi | Araç yüzeye çıktı |
 
-Sonraki sekiz görevin ikisi bitmedi: araç suya düştükten sonra çıkamadı. Nedeni iki hataydı ve düzeltildi: rüzgâr yönü ters okunuyordu,
-dibe düşen araca yüzeye varması için az süre veriliyordu. Düzeltilmiş sürümün rastgele koşul denemesi sürüyor.
+Önceki sürümde sekiz görevin ikisi bitmemişti: rüzgâr yönü ters okunuyor, dibe düşen araca yüzeye varması için az süre veriliyordu.
+Tablo bu iki hata düzeltildikten sonraki sonuçtur.
 
 Tam görev Gazebo'da da ROS 2 kontrolüyle uyarısız bitti: iki kalkış, iki dalış, kanat su altında hiç açılmadı, tepe yük 18,5 g.
 
-Tekrarlamak için: `python3 tests/rastgele_gorev.py --adet 4 --tohum 5000 --ros` ve `python3 tests/ros_kopma.py`
+Tekrarlamak için: `python3 tests/rastgele_gorev.py --adet 12 --tohum 5000 --ros` ve `python3 tests/ros_kopma.py`
 
 **Otopilottaki yedek kontrolle** (ROS 2'siz):
 
