@@ -1,0 +1,7 @@
+# Kontrol ROS 2'den geçtiği için yalnız gereken eklentiler açık.
+# Özellikle param kapalı: bağlantıda 1300 parametreyi çeker ve bu sırada IMU akışını saniyelerce durdurabilir.
+/**:
+  ros__parameters:
+    plugin_denylist: ['*']
+    plugin_allowlist: [sys_status, sys_time, command, imu, global_position, local_position, home_position, waypoint, rc_io,
+                       vfr_hud, wind_estimation]   # vfr_hud: mavros-extras paketinde

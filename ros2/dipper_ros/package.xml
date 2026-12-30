@@ -1,13 +1,17 @@
 <?xml version="1.0"?>
 <package format="3">
   <name>dipper_ros</name>
-  <version>0.1.0</version>
-  <description>Dipper hava-su aracının ROS 2 arayüzü: MAVROS, kamera köprüsü ve durum düğümü</description>
+  <version>0.2.0</version>
+  <description>Dipper hava-su aracının ROS 2 kontrol, görev ve durum node'ları</description>
   <maintainer email="burakcetin19@users.noreply.github.com">burakcetin19</maintainer>
   <license>MIT</license>
   <exec_depend>rclpy</exec_depend>
+  <exec_depend>dipper_msgs</exec_depend>
   <exec_depend>std_msgs</exec_depend>
+  <exec_depend>sensor_msgs</exec_depend>
+  <exec_depend>geometry_msgs</exec_depend>
   <exec_depend>mavros</exec_depend>
+  <exec_depend>mavros_extras</exec_depend>
   <exec_depend>mavros_msgs</exec_depend>
   <exec_depend>ros_gz_bridge</exec_depend>
   <exec_depend>launch_ros</exec_depend>

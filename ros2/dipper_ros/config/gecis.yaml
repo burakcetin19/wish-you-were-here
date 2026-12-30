@@ -1,0 +1,14 @@
+# Geçiş kontrolünün ayarları. Anlamları: dipper_ros/gecis.py
+/dipper/gecis_kontrol:
+  ros__parameters:
+    cikis_aci: 75.0
+    hava_aci: 65.0
+    dalis_aci: 45.0
+    yuzme_gaz: 0.9
+    kosu_derinligi: 5.5
+    devir_irtifa: 1.5
+    acma_irtifa: -0.2
+    giris_yetki: 0.15
+    hava_yatis: 0.7
+    deneme: 2
+    ruzgara_don: true

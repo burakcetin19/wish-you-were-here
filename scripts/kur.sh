@@ -24,4 +24,24 @@ cmake -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build -j"$(nproc)"
 [ -e build/libDipperPlugin.so ] || { echo "Gazebo eklentisi derlenmedi (gz-sim8 geliştirme paketi yok mu?)"; exit 1; }
 ctest --test-dir build --output-on-failure
-echo; echo "Hazır. Başlatmak için: ./scripts/calistir.sh"
+
+# ROS 2 varsa node'ları da derle
+ros=""; for d in ${ROS_DISTRO:-} humble jazzy; do [ -e "/opt/ros/$d/setup.bash" ] && { ros=$d; break; }; done
+if [ -z "$ros" ]; then
+  echo; echo "ROS 2 bulunamadı; node'lar derlenmedi. ROS 2'siz deneme: ./scripts/calistir.sh"; exit 0
+fi
+. "/opt/ros/$ros/setup.bash"
+eksik=()
+for p in mavros mavros_extras ros_gz_bridge; do [ -e "/opt/ros/$ros/share/$p" ] || eksik+=("$p"); done
+command -v colcon >/dev/null || eksik+=(colcon)
+if [ ${#eksik[@]} -gt 0 ]; then
+  kopru=ros-$ros-ros-gz-bridge; [ "$ros" = humble ] && kopru=ros-humble-ros-gzharmonic
+  echo; echo "ROS 2 $ros var ama eksik: ${eksik[*]}"
+  echo "  sudo apt install ros-$ros-mavros ros-$ros-mavros-extras $kopru python3-colcon-common-extensions"
+  echo "  sudo bash /opt/ros/$ros/lib/mavros/install_geographiclib_datasets.sh"
+  exit 1
+fi
+(cd ros2 && colcon build)
+echo; echo "Hazır. Başlatmak için:"
+echo "  source $KOK/ros2/install/setup.bash"
+echo "  ros2 launch dipper_ros dipper.launch.py"

@@ -4,6 +4,7 @@
 Kanadın su altında (0,5 m'den derinde) hiç açılmadığını da sınar.
 
     python3 tests/rastgele_gorev.py --adet 12 --tohum 500 --gps-kes
+    python3 tests/rastgele_gorev.py --adet 4 --tohum 500 --ros      kontrol ROS 2 node'larında; gerçek zamanlı, görev başına ~5 dakika
 """
 import argparse
 import math
@@ -11,6 +12,7 @@ import os
 import random
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -41,6 +43,23 @@ def olc(csv):
     return acik, derin, g
 
 
+def ros_uc(i, d, ruzgar):
+    """Görevi ros2 launch ile uçurur, olay günlüğünü döndürür."""
+    ortam = dict(os.environ, DIPPER_SIRA=str(1 + i), DIPPER_MODEL=f"{d}/model", DIPPER_KAYIT=d, ROS_DOMAIN_ID=str(40 + i % 60))
+    p = subprocess.Popen(["ros2", "launch", "dipper_ros", "dipper.launch.py", "gazebo:=yok", "kapat:=true", f"ruzgar:={ruzgar}"],
+                         env=ortam, stdout=open(f"{d}/ros.log", "w"), stderr=subprocess.STDOUT)
+    try:
+        p.wait(700)
+    except subprocess.TimeoutExpired:
+        p.send_signal(signal.SIGINT)
+        p.wait()
+    try:
+        with open(f"{d}/gorev.log") as f:
+            return f.read()
+    except OSError:
+        return ""
+
+
 def run(i, a, ap):
     g = random.Random(a.tohum + i)
     v = dict(wind_n=g.uniform(-5, 5), wind_e=g.uniform(-5, 5), current_n=g.uniform(-.3, .3), current_e=g.uniform(-.3, .3),
@@ -55,6 +74,12 @@ def run(i, a, ap):
             t = re.sub(rf"(?m)^{k}\s+\S+", f"{k} {x:.3f}", t)
         with open(f"{d}/model/tuning.params", "w") as f:
             f.write(t)
+        ruzgar = (math.degrees(math.atan2(-v['wind_e'], -v['wind_n'])) + g.uniform(-20, 20)) % 359 + 1
+        if a.ros:
+            out = ros_uc(i, d, ruzgar)
+            if a.sakla:
+                shutil.copytree(d, f"{a.sakla}/{i}", dirs_exist_ok=True)
+            return degerlendir(v, out, olc(f"{d}/ucus.csv"))
         n = 1 + i  # 5760/9002 normal kullanıma kalsın
         null = subprocess.DEVNULL
         sim = subprocess.Popen([f"{ROOT}/build/dipper_headless", "--model", f"{d}/model", "--log", f"{d}/u.csv", "--port", str(9002 + 10 * n)], stdout=null, stderr=null)
@@ -62,18 +87,26 @@ def run(i, a, ap):
                                  "--home", "36.95,28.10,0,0", "-w"], cwd=d, stdout=null, stderr=null)
         try:
             cmd = [sys.executable, f"{ROOT}/scripts/gorev.py", "--baglan", f"tcp:127.0.0.1:{5760 + 10 * n}", "--sure", "600",
-                   "--ruzgar", f"{(math.degrees(math.atan2(-v['wind_e'], -v['wind_n'])) + g.uniform(-20, 20)) % 359 + 1:.0f}"]
+                   "--ruzgar", f"{ruzgar:.0f}"]
             out = subprocess.run(cmd + (["--gps-kes"] if a.gps_kes else []), capture_output=True, text=True, timeout=240).stdout
-        except subprocess.TimeoutExpired:
-            out = ""
+        except subprocess.TimeoutExpired as e:
+            out = (e.stdout or b"").decode(errors="ignore")
         finally:
             for p in (sitl, sim):
                 p.kill()
                 p.wait()
         olcum = olc(f"{d}/u.csv")
+    return degerlendir(v, out, olcum)
+
+
+def degerlendir(v, out, olcum):
     dip = re.findall(r"DIP: (.*)", out.split("En derin")[0])
     # Bitti: iki kez sudan havalandı ve yüzeye döndü. Çıkamayıp yüzeyde kalmak bitmek değildir.
-    return v, "yuzeyde" in dip and sum("ucusta" in x for x in dip) >= 2 and not any("basarisiz" in x for x in dip), sum("ucusta" in x for x in dip), [x for x in dip if "UYARI" in x], olcum
+    bitti = "yuzeyde" in dip and sum("ucusta" in x for x in dip) >= 2 and not any("basarisiz" in x for x in dip)
+    uyari = [x for x in dip if "UYARI" in x]
+    if not bitti:  # nerede kaldığı görülsün
+        uyari.append("son satır: " + (out.strip().splitlines() or ["çıktı yok"])[-1])
+    return v, bitti, sum("ucusta" in x for x in dip), uyari, olcum
 
 
 def main():
@@ -82,7 +115,11 @@ def main():
     p.add_argument("--tohum", type=int, default=0)
     p.add_argument("--paralel", type=int, default=max(1, (os.cpu_count() or 2) - 1))
     p.add_argument("--gps-kes", action="store_true")
+    p.add_argument("--ros", action="store_true", help="kontrol ROS 2'de (GPS su altında hep kesik); önce ros2/install/setup.bash")
+    p.add_argument("--sakla", default="", help="--ros kayıtlarının kopyalanacağı klasör")
     a = p.parse_args()
+    if not a.ros:
+        import pymavlink  # noqa: F401  gorev.py ister; yoksa bütün görevler sessizce başarısız görünürdü
     ap = arduplane()
     with ThreadPoolExecutor(a.paralel) as ex:
         res = list(ex.map(lambda i: run(i, a, ap), range(a.adet)))

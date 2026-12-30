@@ -9,6 +9,9 @@ AUTO görevindeki NAV_SCRIPT_TIME (42702) maddesiyle çağrılır:
 Kanallar (ardupilot/dipper.param ile aynı):
   1 kanatçık  2 sol kuyruk  3 hava motoru  4 sağ kuyruk  5 dümen  6 kanat katlama  7 su motoru
 Madde dışında yalnız 6 ve 7'ye dokunur: kanat açık, su motoru kapalı.
+
+ROS 2 ile çalışırken kontrol dipper_ros/gecis_kontrol node'undadır. Node servo komutlarını RC kanal 9-15'e, her mesajda
+değişen bir sayacı kanal 16'ya yazar; bu betik onları servolara geçirir. Sayaç durursa araç yedek kontrolle yüzeye çıkar.
 ]]
 
 local CMD = { KALKIS = 1, DALIS = 2, BITIR = 3 }
@@ -46,6 +49,7 @@ local faz, faz_t, bas_yon = nil, 0, 0
 local int_p, int_z = 0, 0
 local deneme = 0
 local yuzey_t = nil -- YUZER: yüzeye varılan an
+local z_tepe = 0 -- bu çıkışta varılan en yüksek nokta
 local ciktim = false -- burun bu çıkışta sudan çıktı mı
 local hiz_z, z_once = nil, 0 -- basınçtan süzülmüş düşey hız (su altında GPS'e güvenilmez)
 local islak_t = nil
@@ -130,9 +134,10 @@ end
 local function gec(yeni, mesaj)
   faz, faz_t = yeni, simdi()
   int_z, yuzey_t, hiz_z = 0, nil, nil
-  gcs:send_text(BILGI, "DIP: " .. mesaj)
+  gcs:send_text(mesaj:find("^UYARI") and UYARI or BILGI, "DIP: " .. mesaj)
 end
 
+local yedek = false -- ROS 2 koptu, betik aracı kurtarıyor
 local function gps(acik)
   if sim_gps_var and P_GPS:get() > 0.5 then sim_gps:set(acik and 1 or 0) end
 end
@@ -153,6 +158,11 @@ end
 local function bitir(mesaj)
   gps(true)
   gcs:send_text(BILGI, "DIP: " .. mesaj)
+  if yedek then
+    if irtifa() > 1 then vehicle:set_mode(12) end -- LOITER: havada bekle
+    is, faz, yedek = nil, nil, false
+    return
+  end
   vehicle:nav_script_time_done(is.id)
   is, faz = nil, nil
 end
@@ -207,7 +217,7 @@ function adim.BATIR(z, s)
   local yatis, yon = tutum(derinlik(z, derin + 0.3, -16, 15), sinirla(s / 0.8, 0, 1))
   if z < -derin and yunuslama() > -4 and yatis < 15 and yon < 30 and (uygun or s > 40) then
     gec("CIKIS", "tirman")
-    ciktim = false
+    ciktim, z_tepe = false, z
   elseif s > 50 then gec("YUZER", "UYARI batamadi, yuzuyor") end
 end
 
@@ -224,6 +234,12 @@ function adim.CIKIS(z, s)
   -- Pervane tepki torku gövdeyi sola yatırır; ileri besleme
   tutum(z > 0.4 and P_HAVACI:get() or P_CIKIS:get(), 1, hava * 0.45, z > 0.7)
   if z > 0.3 then gps(true) end
+  z_tepe = math.max(z_tepe, z)
+  if z_tepe > 0.3 and z < 0 then -- çıkıp geri düştü: kanat yüzeyde yarı açık kalmasın, kapat ve baştan dal
+    kanat(1)
+    gec("BATIR", "UYARI suya dustu, tekrar")
+    return
+  end
   if z > P_DEVIR:get() then
     gec("DEVRIL", "sudan cikti, hizlaniyor")
     return
@@ -252,6 +268,7 @@ function adim.DEVRIL(z, s)
   -- ArduPlane'e ancak düzgün bir uçuş durumunda bırak
   if hiz > 15 and yun > 0 and yun < 35 and yatis < 30 and z > (is.cmd == CMD.KALKIS and is.a1 or 8) then
     bitir(string.format("ucusta, %.0f m/s %.0f m", hiz, z))
+  elseif z < 0.2 and yedek then gec("YUZER", "UYARI suya dustu, yuzeye cik")
   elseif z < 0.2 then gec("BATIR", "UYARI suya dustu, tekrar")
   elseif s > 25 then bitir("UYARI hizlanma suresi doldu") end
 end
@@ -282,7 +299,52 @@ function adim.YUZER(z, s)
   end
 end
 
+-- ROS 2 komut geçidi. "aktif": komutlar servolara yazıldı; "koptu": akış yarıda kesildi; nil: ROS komutu yok
+local ROS_SAYAC, ROS_ILK, ROS_SURE = 16, 9, 0.3
+local ros_son, ros_t, ros_acik, ros_gps, ros_yuzey_t = 0, 0, false, true, 0
+local function ros_gecir()
+  local sayac = rc:get_pwm(ROS_SAYAC) or 0
+  if sayac < 1100 then -- hiç gelmedi ya da node temiz bıraktı
+    ros_son, ros_acik = sayac, false
+    return nil
+  end
+  if sayac ~= ros_son then
+    ros_son, ros_t = sayac, simdi()
+    ros_acik = true
+  elseif not ros_acik then return nil
+  elseif simdi() - ros_t > ROS_SURE then
+    ros_acik = false
+    return "koptu"
+  end
+  for i = 0, 6 do pwm(i, sinirla(rc:get_pwm(ROS_ILK + i) or 0, 1000, 2000)) end
+  -- Su altında GPS olmaz: DIP_GPS_KES açıksa benzetimde de kes
+  local z = irtifa()
+  if z < -0.3 then ros_yuzey_t = simdi() end
+  if ros_gps and z < -0.6 then ros_gps = false gps(false)
+  elseif not ros_gps and (z > 0.3 or simdi() - ros_yuzey_t > 3) then ros_gps = true gps(true) end
+  return "aktif"
+end
+
+local function yedege_gec()
+  is, yedek = { id = -1, cmd = CMD.BITIR, a1 = 0, a2 = 0 }, true
+  bas_yon = ahrs:get_yaw_rad()
+  int_p, deneme, islak_t = 0, 0, nil
+  ros_gps = true
+  if irtifa() > 0.5 then gec("DEVRIL", "UYARI ROS 2 koptu, yedek kontrol: hizlan")
+  else gec("YUZER", "UYARI ROS 2 koptu, yedek kontrol: yuzeye cik") end
+end
+
 local function guncelle()
+  local ros = ros_gecir()
+  if ros == "aktif" then
+    is, faz, yedek = nil, nil, false
+    return
+  elseif ros == "koptu" and arming:is_armed() then yedege_gec() end
+  if yedek then
+    if arming:is_armed() then adim[faz](irtifa(), simdi() - faz_t)
+    else is, faz, yedek = nil, nil, false end
+    return
+  end
   local id, cmd, a1, a2 = vehicle:nav_script_time()
   if id and arming:is_armed() then
     if not is or is.id ~= id then basla(id, cmd, a1, a2) end

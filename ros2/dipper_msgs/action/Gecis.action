@@ -1,0 +1,16 @@
+# Hava-su geçişi. dipper_ros/gecis_kontrol sunar: /dipper/gecis
+uint8 SUDAN_KALK=1      # yüzerken: bat, hızlan, çık, uçuşa geç
+uint8 DAL_YUZ_CIK=2     # uçarken: dal, yüz, yeniden havalan
+uint8 DAL_VE_BITIR=3    # uçarken: dal, yüzeye çık, orada kal
+uint8 tip
+float32 derinlik        # m, DAL_YUZ_CIK için yüzme derinliği
+float32 yuzme_suresi    # s, DAL_YUZ_CIK için
+float32 irtifa          # m, SUDAN_KALK için uçuşun ArduPlane'e bırakılacağı yükseklik
+float32 ruzgar_yonu     # derece, rüzgârın geldiği yön; SUDAN_KALK için. 0 = bilinmiyor
+---
+bool basarili
+string aciklama
+---
+string evre
+float32 derinlik
+float32 sure            # s, bu evrede geçen süre

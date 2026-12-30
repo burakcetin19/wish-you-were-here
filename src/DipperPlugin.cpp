@@ -2,6 +2,7 @@
 // eklemleri çevirir ve takip kamerasını taşır.
 #include <cstdlib>
 #include <gz/common/Console.hh>
+#include <gz/msgs/clock.pb.h>
 #include <gz/plugin/Register.hh>
 #include <gz/sim/Joint.hh>
 #include <gz/sim/Link.hh>
@@ -13,6 +14,7 @@
 #include <gz/sim/components/Name.hh>
 #include <gz/sim/components/Pose.hh>
 #include <gz/sim/components/PoseCmd.hh>
+#include <gz/transport/Node.hh>
 #include <map>
 #include <memory>
 #include <optional>
@@ -47,6 +49,7 @@ class DipperPlugin : public sim::System, public sim::ISystemConfigure, public si
       j.EnablePositionCheck(ecm, true);
       joints_[n] = j;
     }
+    clock_ = node_.Advertise<msgs::Clock>("/dipper/saat");
     const char *log = std::getenv("DIPPER_LOG");
     csv_ = std::make_unique<CsvLog>(log ? log : "");
     gzmsg << "[Dipper] hazır, SITL bekleniyor" << std::endl;
@@ -57,6 +60,14 @@ class DipperPlugin : public sim::System, public sim::ISystemConfigure, public si
     const double dt = std::chrono::duration<double>(info.dt).count();
     const double t = std::chrono::duration<double>(info.simTime).count();
     if (dt <= 0) return;
+    if (t - clockT_ > 0.0095) {  // ROS 2 için /clock; 1000 Hz'lik asıl saat Python node'larını boğar
+      clockT_ = t;
+      msgs::Clock m;
+      const auto ns = std::chrono::duration_cast<std::chrono::nanoseconds>(info.simTime).count();
+      m.mutable_sim()->set_sec(ns / 1000000000);
+      m.mutable_sim()->set_nsec(ns % 1000000000);
+      clock_.Publish(m);
+    }
     const auto pose = link_.WorldPose(ecm);
     const auto vel = link_.WorldLinearVelocity(ecm);
     const auto omg = link_.WorldAngularVelocity(ecm);
@@ -162,6 +173,9 @@ class DipperPlugin : public sim::System, public sim::ISystemConfigure, public si
   sim::Entity chase_{sim::kNullEntity};
   V3 camP_ = V3::Zero();
   double head_ = 0, distF_ = 4;
+  transport::Node node_;
+  transport::Node::Publisher clock_;
+  double clockT_ = -1;
 };
 }  // namespace dipper
 

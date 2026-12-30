@@ -1,7 +1,12 @@
 # wish-you-were-here
 
 Havada uçan, suya dalıp yüzen, sonra kendi gücüyle yeniden havalanan bir sabit kanatlı aracın simülasyonu. Aracın adı Dipper.
-Uçuşu gerçek ArduPlane 4.7.2 yönetiyor, 3D ortam Gazebo Harmonic, hareketin tamamı aşağıda anlatılan denklemlerden çıkıyor.
+Dalışı, yüzmeyi ve sudan çıkışı ROS 2 node'ları yönetiyor; havadaki rotayı gerçek ArduPlane 4.7.2 uçuruyor. 3D ortam Gazebo Harmonic,
+hareketin tamamı aşağıda anlatılan denklemlerden çıkıyor. Hepsi tek komutla açılıyor:
+
+```bash
+ros2 launch dipper_ros dipper.launch.py
+```
 
 ![Sudan çıkış](docs/gorev.gif)
 
@@ -133,7 +138,7 @@ Hava pervanesi gövdeyi ters yöne 2,5 N·m'ye varan bir torkla döndürmek iste
 
 ### 8. Kontrol
 
-Otopilot içindeki betik saniyede 100 kez "burun nereye bakmalı" ile "nereye bakıyor" arasındaki farka bakar. $e$ açı farkı, $\omega$ dönme hızı:
+`/dipper/gecis_kontrol` node'u saniyede 50 kez "burun nereye bakmalı" ile "nereye bakıyor" arasındaki farka bakar. $e$ açı farkı, $\omega$ dönme hızı:
 
 ```math
 \delta = K_d\,(K_p\, e - \omega) + K_i \int e\, dt
@@ -147,6 +152,8 @@ Derinlik için hedef yunuslama, derinlik hatası $e_z$ ve düşey hız $\dot z$ 
 ```math
 \theta_{hedef} = 10\,e_z - 14\,\dot{z} + 2\int e_z\, dt \qquad \text{(derece, dar bir aralıkta sınırlı)}
 ```
+
+Kod: [`gecis.py`](ros2/dipper_ros/dipper_ros/gecis.py). ROS'a bağlı değildir, tek başına okunup sınanabilir.
 
 ### El hesabı ile simülasyon tutuyor mu?
 
@@ -177,7 +184,7 @@ stateDiagram-v2
     DUSUS --> YUZER: son dalış
     YUZER --> [*]: yüzeyde
     DEVRIL --> BATIR: geri düştü
-    CIKIS --> BATIR: çıkamadı
+    CIKIS --> BATIR: çıkamadı ya da geri düştü
 ```
 
 | Evre | Araç ne yapıyor | Kanat |
@@ -196,76 +203,81 @@ Gösteri görevi: sudan kalkış, 30 m'de tur, dalış, 25 s su altı yüzüşü
 
 ## Yazılım yapısı ve ROS 2
 
-Üç program birlikte çalışır:
-
 ```mermaid
 flowchart LR
+    subgraph ROS2["ROS 2"]
+        G["<b>gorev</b><br/>rota, arm, sıra"]
+        K["<b>gecis_kontrol</b><br/>dalış, yüzme, çıkış, 50 Hz"]
+        M["<b>mavros</b>"]
+    end
+    AP["<b>ArduPlane 4.7.2 SITL</b><br/>sensör birleştirme, havada rota uçuşu<br/>dipper_su.lua: servo geçidi ve yedek"]
     GZ["<b>Gazebo Harmonic</b><br/>DipperPlugin: fizik, 1000 Hz<br/>3D görüntü ve kameralar"]
-    AP["<b>ArduPlane 4.7.2 SITL</b><br/>sensör birleştirme, uçuş kontrolü<br/>dipper_su.lua: dalış, çıkış, 100 Hz"]
-    G["<b>gorev.py</b><br/>görevi yükler ve izler"]
-    GZ -- "sensörler" --> AP
-    AP -- "servo komutları" --> GZ
-    AP <-- "MAVLink" --> G
+    G -- "geçiş isteği" --> K
+    G <--> M
+    K <-- "tutum / servo" --> M
+    M <-- "MAVLink" --> AP
+    AP <-- "sensörler / servolar" --> GZ
 ```
 
-Gazebo ile ArduPlane UDP 9002 üzerinden kilitli adımla ilerler: biri hesabını bitirmeden öteki devam etmez. Bilgisayar yavaşsa simülasyon yavaşlar, sonuç bozulmaz.
+Görev iki kişi arasında bölünmüş gibi düşünülebilir. Havada düz uçuş ve dönüşler ArduPlane'in işidir, çünkü bunu zaten iyi yapar. Suya giriş, su altı ve
+sudan çıkış ArduPlane'in bilmediği işlerdir; onları `gecis_kontrol` üstlenir. Bu sırada yedi servonun komutu doğrudan ROS 2'den gelir.
+
+Gazebo ile ArduPlane UDP 9002 üzerinden kilitli adımla ilerler: biri hesabını bitirmeden öteki devam etmez.
 
 ### ROS 2 node yapısı
 
-Yuvarlak kutular node, köşeli kutular topic. Soldaki iki kutu yukarıdaki programlardır.
+Yuvarlak kutular node, köşeli kutular topic ya da servis, altıgen action.
 
 ```mermaid
 flowchart LR
     AP["<b>ArduPlane</b>"]:::dis
     GZ["<b>Gazebo</b>"]:::dis
     MAV(["/mavros"]):::rosnode
-    KOP(["/dipper/kamera_koprusu"]):::rosnode
+    GOR(["/dipper/gorev"]):::rosnode
+    KON(["/dipper/gecis_kontrol"]):::rosnode
     DUR(["/dipper/durum"]):::rosnode
-    SEN(["sizin node'unuz"]):::sizin
-    T1["/mavros/statustext/recv"]
-    T2["/mavros/rc/out"]
-    T3["/mavros/global_position/rel_alt"]
-    C["/dipper/takip_kamerasi<br/>/dipper/alt_kamera"]
-    D["/dipper/evre<br/>/dipper/derinlik<br/>/dipper/su_altinda<br/>/dipper/kanat_katlama<br/>/dipper/hava_motoru<br/>/dipper/su_motoru"]
-    AP -- "MAVLink<br/>tcp 5762" --> MAV
-    MAV --> T1 & T2 & T3 --> DUR --> D --> SEN
-    GZ -- "görüntü" --> KOP --> C --> SEN
+    KOP(["/dipper/kopru"]):::rosnode
+    ACT{{"/dipper/gecis"}}:::aksiyon
+    O["/mavros/imu/data<br/>/mavros/global_position/rel_alt<br/>/mavros/vfr_hud<br/>/mavros/wind_estimation"]
+    RC["/mavros/rc/override"]
+    SRV["/mavros/mission/push<br/>/mavros/set_mode<br/>/mavros/cmd/arming"]
+    E["/dipper/evre<br/>/dipper/olay"]
+    D["/dipper/derinlik<br/>/dipper/su_altinda<br/>/dipper/kanat_katlama ..."]
+    C["/clock<br/>/dipper/takip_kamerasi<br/>/dipper/alt_kamera"]
+    GOR --> ACT --> KON
+    MAV --> O --> KON --> RC --> MAV
+    GOR --> SRV --> MAV
+    KON --> E
+    MAV --> DUR --> D
+    GZ --> KOP --> C
+    MAV <-- "tcp 5760" --> AP
     classDef rosnode fill:#257de0,color:#fff,stroke:#1757ac
-    classDef sizin fill:#fff,color:#222,stroke:#257de0,stroke-dasharray:4
+    classDef aksiyon fill:#fff,color:#222,stroke:#257de0
     classDef dis fill:#e4e7eb,color:#222,stroke:#9aa2ab
 ```
 
-**ROS 2 kontrol döngüsünde değildir.** Dalış ve çıkış, otopilotun içinde çalışır; ROS 2 bağlantısı kopsa da araç görevini sürdürür. Gerçek araçta su altında telsiz
-kesileceği için böyle olması gerekir. ROS 2 tarafı izlemek, kaydetmek ve üstüne kendi görüntü işleme veya görev node'unuzu kurmak içindir.
-
 | Node | Ne yapar |
 |---|---|
+| [`/dipper/gorev`](ros2/dipper_ros/dipper_ros/gorev_node.py) | Rotayı yükler, aracı arm eder, uçuş bacaklarını ArduPlane'e, geçişleri `gecis_kontrol`'e verir |
+| [`/dipper/gecis_kontrol`](ros2/dipper_ros/dipper_ros/gecis_node.py) | Kontrol döngüsü. Her tutum mesajında yukarıdaki kontrol denklemlerini çözer, servo komutu yollar |
+| [`/dipper/durum`](ros2/dipper_ros/dipper_ros/durum_node.py) | Otopilot verisini derinlik, kanat ve motor topic'lerine çevirir |
+| `/dipper/kopru` | Gazebo saatini ve kameralarını ROS 2'ye taşır (`ros_gz_bridge`) |
 | `/mavros` | MAVLink'i ROS 2'ye çevirir (hazır paket) |
-| `/dipper/kamera_koprusu` | Gazebo kameralarını ROS 2'ye taşır (`ros_gz_bridge`) |
-| `/dipper/durum` | Otopilot mesajlarından aracın evresini ve su durumunu çıkarır ([kodu](ros2/dipper_ros/dipper_ros/durum_node.py)) |
 
-| Topic | Tip | Anlamı |
+| Topic / action | Tip | Anlamı |
 |---|---|---|
+| `/dipper/gecis` | [`dipper_msgs/action/Gecis`](ros2/dipper_msgs/action/Gecis.action) | 1 = sudan kalk, 2 = dal-yüz-çık, 3 = dal ve yüzeyde bitir. İptal edilirse araç yüzeye çıkar |
 | `/dipper/evre` | `std_msgs/String` | Yukarıdaki evre adlarından biri; ayrıca başta `BEKLE`, sonda `BITTI` |
+| `/dipper/olay` | `std_msgs/String` | Okunur olay günlüğü; sorunlar `UYARI` ile başlar |
 | `/dipper/derinlik` | `std_msgs/Float64` | m, su altında pozitif |
 | `/dipper/su_altinda` | `std_msgs/Bool` | Dalgada titremesin diye 0,3 m'de girer, 0,1 m'de çıkar |
 | `/dipper/kanat_katlama` | `std_msgs/Float64` | 0 açık, 1 katlı (komut, ölçüm değil) |
 | `/dipper/hava_motoru`, `/dipper/su_motoru` | `std_msgs/Float64` | Gaz komutu, 0-1 |
 | `/dipper/takip_kamerasi`, `/dipper/alt_kamera` | `sensor_msgs/Image` | 640×480 görüntü |
 
-### ROS 2 ile çalıştırma
-
-```bash
-# Humble (Ubuntu 22.04). Jazzy için: ros-jazzy-mavros ros-jazzy-ros-gz-bridge
-sudo apt install ros-humble-mavros ros-humble-ros-gzharmonic python3-colcon-common-extensions
-sudo bash /opt/ros/$ROS_DISTRO/lib/mavros/install_geographiclib_datasets.sh   # yalnız bir kez
-cd ros2 && colcon build && source install/setup.bash
-
-# 1. terminal (repo kökünde)             # 2. terminal (ros2 klasöründe)
-./scripts/calistir.sh                    ros2 launch dipper_ros dipper.launch.py
-```
-
-Üçüncü bir terminalde `ros2 topic echo /dipper/evre` yazınca evrelerin değiştiğini görürsünüz. `--hizli` modda kamera olmadığından `kamera:=false` ekleyin.
+**ROS 2 koparsa ne olur?** Node her komutla birlikte değişen bir sayaç yollar. Sayaç 0,3 s durursa otopilottaki `dipper_su.lua` kontrolü alır: araç
+sudaysa yüzeye çıkarıp bekletir, havadaysa uçurmaya çalışır. Gerçek araçta bu yedek şarttır. ROS 2 bilgisayarı da aracın **içinde** olmalıdır,
+çünkü su altında telsiz çalışmaz.
 
 ### Dosyalar
 
@@ -274,27 +286,28 @@ cd ros2 && colcon build && source install/setup.bash
 | `src/dipper_core.hpp` | Matematik bölümündeki fizik. Gazebo'dan bağımsızdır |
 | `src/DipperPlugin.cpp` | Bu fiziği Gazebo'daki araca uygular |
 | `src/ardupilot_json.hpp` | ArduPilot'un JSON SITL protokolü |
-| `ardupilot/scripts/dipper_su.lua` | Evreler ve kontrol; otopilotun içinde çalışır |
+| `ros2/dipper_ros` | ROS 2 node'ları, launch dosyası ve ayarlar (`config/gecis.yaml`) |
+| `ros2/dipper_msgs` | Geçiş action'ının tanımı |
+| `ardupilot/scripts/dipper_su.lua` | ROS 2 komutlarını servolara geçirir; ROS 2 yokken ya da koparsa aynı kontrolü kendisi yapar |
 | `ardupilot/dipper.param` | ArduPlane ayarları |
 | `models/dipper/tuning.params` | İtki, sürükleme, rüzgâr, dalga. Değiştirince derlemek gerekmez |
 | `tools/generate_model.py` | 3D modeli, kütleyi ve ataleti CAD ölçülerinden üretir |
 | `tools/el_hesabi.py` | Bu sayfadaki hesaplar ve şekiller |
-| `ros2/dipper_ros` | ROS 2 paketi |
-
-Su geçişleri görevde `NAV_SCRIPT_TIME` maddesidir: 1 = sudan kalk, 2 = dal-yüz-çık, 3 = dal ve yüzeyde bitir.
 
 ## Artılar ve eksiler
 
 **Artılar**
 
 - Havadan suya ve sudan havaya geçiş tek bir modelde, kesintisiz hesaplanır.
-- Otopilot taklit değil, gerçek ArduPlane. Lua betiği aynı otopilotun gerçek kartında da çalışacak biçimde yazıldı.
+- Kontrol ayrı bir ROS 2 node'unda: Python'dadır, değişiklik birkaç saniyede denenir; kendi node'unuz action ile dalış isteyebilir.
+- Otopilot taklit değil, gerçek ArduPlane. ROS 2 koparsa otopilottaki yedek kontrol devreye girer.
 - Su altında GPS'in kesilmesi, rüzgâr, akıntı ve dalga denenebilir.
-- Gazebo'suz hızlı mod tam görevi 20 saniye kadar kısa sürede bitirir, yüzlerce koşul denenebilir.
+- Gazebo'suz, ROS 2'siz hızlı mod tam görevi 20 saniye kadar kısa sürede bitirir, yüzlerce koşul denenebilir.
 - Formüller açık ve el hesabıyla karşılaştırılabilir.
 
 **Eksiler**
 
+- ROS 2 döngüsü 50 Hz ve gerçek zamanlıdır, otopilotun içindeki 100 Hz'lik kontrolden biraz daha gecikmelidir. Tam sudan çıkarken koparsa yedek, aracı suya düşmekten kurtaramayabilir.
 - İtki, sürükleme ve servo hızları **tahmin**. Gerçek araçla veya havuz deneyiyle karşılaştırma yapılmadı.
 - Kuvvetler dilim formülleriyle bulunur, akışkan çözülmez (CFD yok). Sıçrama, hava kabarcığı, kavitasyon ve kanatla gövdenin birbirini etkilemesi modelde yok.
 - Kanat esnemesi, sızdırmazlık ve kırılma yok. Araç gerçekte parçalanacağı bir çarpmadan sonra simülasyonda yoluna devam eder.
@@ -307,43 +320,80 @@ Su geçişleri görevde `NAV_SCRIPT_TIME` maddesidir: 1 = sudan kalk, 2 = dal-y�
 ```bash
 # Gazebo Harmonic yoksa: https://gazebosim.org/docs/harmonic/install_ubuntu
 sudo apt install cmake g++ curl python3-pip libeigen3-dev gz-harmonic
+
+# ROS 2 paketleri. Humble (Ubuntu 22.04):
+sudo apt install ros-humble-mavros ros-humble-mavros-extras ros-humble-ros-gzharmonic python3-colcon-common-extensions
+# Jazzy (Ubuntu 24.04):
+sudo apt install ros-jazzy-mavros ros-jazzy-mavros-extras ros-jazzy-ros-gz-bridge python3-colcon-common-extensions
+sudo bash /opt/ros/$ROS_DISTRO/lib/mavros/install_geographiclib_datasets.sh   # yalnız bir kez
+
 git clone https://github.com/burakcetin19/wish-you-were-here.git
 cd wish-you-were-here
 ./scripts/kur.sh
 ```
 
-`kur.sh` eklentiyi derler ve fizik testlerini koşar. ArduPlane için önce `~/ardupilot_ws/ardupilot` derlemenize bakar;
+`kur.sh` Gazebo eklentisini ve ROS 2 node'larını derler, fizik testlerini koşar. ArduPlane için önce `~/ardupilot_ws/ardupilot` derlemenize bakar;
 bulamazsa resmî 4.7.2 SITL ikilisini indirir. Başka bir ikili için `ARDUPLANE=/yol/arduplane` verin.
-ROS 2 yalnız [ROS 2 bölümündeki](#ros-2-ile-çalıştırma) node'lar için gerekir.
 
 ## Çalıştırma
 
 ```bash
-./scripts/calistir.sh                   # 3D pencere, tam görev
-./scripts/calistir.sh --gorev kalkis    # yalnız sudan kalkış ve tur
-./scripts/calistir.sh --elle            # görevi siz verin (QGroundControl / MAVProxy, tcp:5760)
-./scripts/calistir.sh --video           # takip kamerasını kayit/son/dipper.mp4 olarak kaydet
+source ros2/install/setup.bash
+ros2 launch dipper_ros dipper.launch.py                     # 3D pencere, tam görev
+ros2 launch dipper_ros dipper.launch.py video:=true         # görevi kaydet: kayit/son/dipper.mp4
+ros2 launch dipper_ros dipper.launch.py gorev:=kalkis       # yalnız sudan kalkış ve tur
+ros2 launch dipper_ros dipper.launch.py derinlik:=4.0 yuzme:=30.0
+ros2 launch dipper_ros dipper.launch.py -s                  # bütün seçenekler
+```
+
+Uçarken başka bir terminalde:
+
+```bash
+ros2 topic echo /dipper/evre
+ros2 topic echo /dipper/derinlik
+```
+
+Görevi kendiniz yönetmek için `gorev:=yok` ile açın, aracı arm edin ve geçişi elle isteyin:
+
+```bash
+ros2 service call /mavros/cmd/arming mavros_msgs/srv/CommandBool "{value: true}"
+ros2 action send_goal -f /dipper/gecis dipper_msgs/action/Gecis "{tip: 1, irtifa: 12.0}"
+```
+
+ROS 2'siz, otopilotun kendi kontrolüyle:
+
+```bash
+./scripts/calistir.sh                   # aynı 3D görev
 ./scripts/calistir.sh --hizli           # Gazebo'suz, yalnız fizik; tam görev 20 saniye kadar sürer
+./scripts/calistir.sh --elle            # görevi siz verin (QGroundControl / MAVProxy, tcp:5760)
 python3 tools/plot_log.py               # son uçuşun grafiği
 ```
 
 Pencerede ana görünüm, takip kamerası ve alt kamera yan yana durur. Ana görünüm aracı kendiliğinden izler.
 Uzaktan izlemek için takibi bırakın: `gz topic -t /gui/track -m gz.msgs.CameraTrack -p 'track_mode: NONE'`
 
-Denenecek seçenekler:
-
-```bash
-./scripts/calistir.sh --derinlik 4 --yuzme 30        # daha derin, daha uzun
-./scripts/calistir.sh --gps-kes                      # su altında GPS yok (gerçekte de olmaz)
-./scripts/calistir.sh --ruzgar 220                   # rüzgâr 220 dereceden geliyor: ilk kalkışı ona karşı yap
-```
-
 Rüzgâr, akıntı, dalga ve itki değerleri `models/dipper/tuning.params` içindedir. Değiştirince yeniden derlemek gerekmez.
-Rüzgâr verirseniz ilk kalkış için `--ruzgar` ile yönünü de söyleyin. Sonraki çıkışlarda araç rüzgârı kendi ölçer ve su altında ona döner.
+Rüzgâr verirseniz ilk kalkış için yönünü de söyleyin: `ruzgar:=220` rüzgârın 220 dereceden geldiğini anlatır. Sonraki çıkışlarda araç rüzgârı
+kendi ölçer ve su altında ona döner.
 
 ## Ne sınandı
 
 Rastgele koşul: ±5 m/s rüzgâr (her eksende), ±0,3 m/s akıntı, 20 cm'ye kadar dalga genliği, itkide ±%8 sapma.
+
+**ROS 2 kontrolüyle** (Jazzy, Ubuntu 24.04; Gazebo'suz fizik, gerçek zamanlı, su altında GPS yok):
+
+| Deneme | Sonuç |
+|---|---|
+| Rastgele koşulda tam görev | 6/6 bitti. İkisinde araç ilk kalkışta suya geri düştü ve yeniden çıktı |
+| Kanat su altında | 5/6 görevde hep kapalı; birinde araç kanadı açıkken düştü, 0,4 s sonra kapandı |
+| Yüzerken `gecis_kontrol` zorla kapatıldı | Yedek kontrol aracı kanadı kapalı yüzeye çıkardı |
+| Sudan yeni çıkmışken zorla kapatıldı | Yedek kontrol devraldı, araç uçmayı sürdürdü (tek deneme) |
+| Dalış elle istendi, yüzerken iptal edildi | Araç yüzeye çıktı |
+
+Bu altı görevden sonra kontrole "geri düşünce kanadı hemen kapat" kuralı eklendi; görevler bu kuralla henüz yeniden uçurulmadı.
+Tekrarlamak için: `python3 tests/rastgele_gorev.py --adet 4 --tohum 5000 --ros` ve `python3 tests/ros_kopma.py`
+
+**Otopilottaki yedek kontrolle** (ROS 2'siz):
 
 | Tam görev, Gazebo'suz hızlı fizik, su altında GPS yok | Biten görev | Uyarısız | Kanat su altında hep kapalı |
 |---|---|---|---|
@@ -357,9 +407,10 @@ oluyor, tekrarda başka koşullara denk geliyor. Simülasyonda araç kırılmaz;
 Kanadın su altında açık göründüğü görevler de bunlardır: araç kanadı açıkken düşmüştür.
 Tekrarlamak için: `python3 tests/rastgele_gorev.py --adet 24 --tohum 5000 --gps-kes`
 
-Tam görev Gazebo'da da uyarısız bitti: iki kalkış, su altı yüzüşü, son dalış ve yüzeyde bitiş. Kanat su altında hiç açılmadı, suya girişteki
-tepe yük 20,5 g oldu. ROS 2 (Jazzy, Ubuntu 24.04) bu uçuşa bağlıydı ve bütün evreleri doğru bildirdi. Kamera köprüsü kısa bir koşuda ayrıca denendi.
-3D pencerede yalnız sudan kalkış ve tur sınandı.
+Bu tablo bilgisayar boşken alındı. İşlemci doluyken aynı 24 koşulda uyarısız görev 18-20'ye düştü; hepsi yine bitti.
+
+Tam görev Gazebo'da yedek kontrolle uyarısız bitti: iki kalkış, su altı yüzüşü, son dalış ve yüzeyde bitiş. Kanat su altında hiç açılmadı, suya
+girişteki tepe yük 20,5 g oldu. 3D pencerede yalnız sudan kalkış ve tur sınandı.
 
 **Denenmeyenler:** ROS 2 Humble, Ubuntu 22.04 ve gerçek ekran kartı.
 
