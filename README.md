@@ -37,7 +37,7 @@ python3 tools/plot_log.py               # son uçuşun grafiği
 ```
 
 Pencerede ana görünüm, takip kamerası ve alt kamera yan yana durur. Ana görünüm aracı kendiliğinden izler.
-Uzaktan izlemek için takibi bırakın: `gz service -s /gui/follow --reqtype gz.msgs.StringMsg --reptype gz.msgs.Boolean --timeout 3000 --req 'data: ""'`
+Uzaktan izlemek için takibi bırakın: `gz topic -t /gui/track -m gz.msgs.CameraTrack -p 'track_mode: NONE'`
 
 Denenecek seçenekler:
 

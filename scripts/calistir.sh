@@ -46,7 +46,12 @@ if [ $MOD = 3d ]; then  # ana görünüm aracı izlesin
     done
     b() { gz service -s "$1" --reqtype "gz.msgs.$2" --reptype gz.msgs.Boolean --timeout 5000 --req "$3" >/dev/null 2>&1; }
     b /gui/follow/offset Vector3d 'x: -4.5, y: -2.5, z: 1.6'
-    b /gui/follow StringMsg 'data: "dipper"' ) &
+    b /gui/follow StringMsg 'data: "dipper"'
+    # Asıl izleme: sıkı takip et ve hep araca bak. Yukarıdakiler /gui/track bilmeyen eski gz-gui için.
+    for _ in 1 2 3; do
+      gz topic -t /gui/track -m gz.msgs.CameraTrack -p 'track_mode: FOLLOW_LOOK_AT, follow_target: {name: "dipper"}, track_target: {name: "dipper"}, follow_offset: {x: -4.5, y: -2.5, z: 1.6}, follow_pgain: 0.25, track_pgain: 0.5' >/dev/null 2>&1
+      sleep 1
+    done ) &
   PID+=($!)
 fi
 if [ $VIDEO = 1 ] && [ $MOD != hizli ]; then
