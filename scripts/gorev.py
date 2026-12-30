@@ -76,7 +76,8 @@ class Arac:
             sys.exit("Heartbeat yok. Gazebo açık ve OYNATILIYOR (play) mu?")
         self.m.mav.request_data_stream_send(self.m.target_system, 1, M.MAV_DATA_STREAM_ALL, 10, 1)
         self.texts = []
-        self.t = 0.0
+        self.t = 0.0  # simülasyon zamanı
+        self.ilerleme = time.time()  # simülasyon zamanının en son ilerlediği an
 
     def pump(self, types=None, timeout=1.0):
         """Bir mesaj okur; STATUSTEXT'leri yazar."""
@@ -88,8 +89,14 @@ class Arac:
             print(f"[{self.t:7.1f}s] {x.text}", flush=True)
             self.texts.append(x.text)
         elif hasattr(x, "time_boot_ms"):
-            self.t = x.time_boot_ms / 1000
+            t = x.time_boot_ms / 1000
+            if t > self.t:
+                self.ilerleme = time.time()
+            self.t = t
         return x if (types is None or n in types) else False
+
+    def takildi(self):
+        return time.time() - self.ilerleme > 60
 
     def wait(self, types, timeout):
         end = time.time() + timeout
@@ -152,9 +159,8 @@ def main():
 
     v = Arac(a.baglan)
     print("Bağlandı. EKF ve GPS bekleniyor...", flush=True)
-    end = time.time() + 120
     pos = None
-    while time.time() < end:
+    while v.t < 120 and not v.takildi():
         x = v.pump(("GLOBAL_POSITION_INT", "EKF_STATUS_REPORT"))
         if not x:
             continue
@@ -179,16 +185,14 @@ def main():
     print("AUTO", flush=True)
 
     # Süre simülasyon zamanıdır: yavaş bilgisayarda görev yarıda kesilmez. Zaman 60 s ilerlemezse bırak.
-    bas, son_t, son_an = v.t, v.t, time.time()
+    bas = v.t
     last, armed_seen, z_min, z_max = 0, False, 0, 0
     while v.t - bas < a.sure:
-        if v.t > son_t:
-            son_t, son_an = v.t, time.time()
-        elif time.time() - son_an > 60:
+        if v.takildi():
             print("Simülasyon 60 saniyedir ilerlemiyor")
             break
         x = v.pump(("VFR_HUD", "GLOBAL_POSITION_INT", "MISSION_CURRENT", "HEARTBEAT"))
-        if x is None:
+        if x is None and time.time() - v.ilerleme > 10:
             print("Bağlantı koptu")
             return 1
         if not x:

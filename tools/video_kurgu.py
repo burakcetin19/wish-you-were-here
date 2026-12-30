@@ -36,6 +36,8 @@ phase = [(t0, "Suda yüzerek bekliyor")] + [(x, n) for x, m in ev for k, n in AD
 
 # Parçalar: geçişler gerçek hızda, bekleme ve sakin uçuş hızlı
 seg, fast = [], 6
+if len(phase) < 2:
+    sys.exit("Görev başlamamış, kurgulanacak bir şey yok")
 start = phase[1][0] - 2
 seg.append((max(t0, start - 4), start, 1))
 cur = start

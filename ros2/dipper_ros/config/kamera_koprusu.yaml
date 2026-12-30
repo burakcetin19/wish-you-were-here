@@ -1,0 +1,9 @@
+# Gazebo -> ROS 2 (sensor_msgs/Image)
+- topic_name: /dipper/takip_kamerasi
+  ros_type_name: sensor_msgs/msg/Image
+  gz_type_name: gz.msgs.Image
+  direction: GZ_TO_ROS
+- topic_name: /dipper/alt_kamera
+  ros_type_name: sensor_msgs/msg/Image
+  gz_type_name: gz.msgs.Image
+  direction: GZ_TO_ROS
