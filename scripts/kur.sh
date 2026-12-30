@@ -11,8 +11,10 @@ if ! command -v gz >/dev/null || ! ls /usr/lib/*/cmake/gz-sim8 >/dev/null 2>&1; 
   echo "Gazebo Harmonic (geliştirme paketleriyle) gerekli: https://gazebosim.org/docs/harmonic/install_ubuntu"
   echo "  sudo apt install gz-harmonic"; exit 1
 fi
-python3 -c "import pymavlink" 2>/dev/null || python3 -m pip install --user pymavlink || {
-  echo "pymavlink kurulamadı: python3 -m pip install pymavlink"; exit 1; }
+if ! python3 -c "import pymavlink" 2>/dev/null && ! python3 -m pip install --user pymavlink 2>/dev/null; then
+  echo "UYARI: pymavlink kurulamadı. ROS 2 ile çalışmak için gerekmez; ROS 2'siz mod (calistir.sh) için:"
+  echo "  python3 -m pip install --user --break-system-packages pymavlink"
+fi
 if ! arduplane_bul >/dev/null; then
   echo "ArduPlane bulunamadı, $ARDUPILOT_SURUM SITL ikilisi indiriliyor..."
   mkdir -p .indirilen
