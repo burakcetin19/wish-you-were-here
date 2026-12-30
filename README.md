@@ -16,7 +16,7 @@ Gösteri görevi şöyle ilerler: suda yüzerken başlar, kanatlarını katlayı
 ```bash
 # Gazebo Harmonic yoksa: https://gazebosim.org/docs/harmonic/install_ubuntu
 sudo apt install cmake g++ curl python3-pip libeigen3-dev gz-harmonic
-git clone https://github.com/<kullanıcı>/wish-you-were-here.git
+git clone https://github.com/burakcetin19/wish-you-were-here.git
 cd wish-you-were-here
 ./scripts/kur.sh
 ```
