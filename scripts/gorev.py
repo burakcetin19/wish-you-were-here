@@ -84,6 +84,8 @@ class Arac:
         x = self.m.recv_match(blocking=True, timeout=timeout)
         if x is None:
             return None
+        if (x.get_srcSystem(), x.get_srcComponent()) != (self.m.target_system, 1):
+            return False  # ArduPilot, MAVROS gibi başka bağlantıların mesajlarını da iletir; onların saati farklıdır
         n = x.get_type()
         if n == "STATUSTEXT":
             print(f"[{self.t:7.1f}s] {x.text}", flush=True)
@@ -91,8 +93,7 @@ class Arac:
         elif hasattr(x, "time_boot_ms"):
             t = x.time_boot_ms / 1000
             if t > self.t:
-                self.ilerleme = time.time()
-            self.t = t
+                self.t, self.ilerleme = t, time.time()
         return x if (types is None or n in types) else False
 
     def takildi(self):
@@ -160,7 +161,9 @@ def main():
     v = Arac(a.baglan)
     print("Bağlandı. EKF ve GPS bekleniyor...", flush=True)
     pos = None
-    while v.t < 120 and not v.takildi():
+    bas = time.time()
+    # Yavaş bilgisayarda gerçek saat, hızlı modda simülasyon saati erken dolar: ikisi de dolmadan bırakma
+    while (v.t < 120 or time.time() - bas < 120) and not v.takildi():
         x = v.pump(("GLOBAL_POSITION_INT", "EKF_STATUS_REPORT"))
         if not x:
             continue

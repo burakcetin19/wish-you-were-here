@@ -79,6 +79,8 @@ def tablo(yol):
         ad = f.readline().strip().split(",")
     d = np.genfromtxt(yol, delimiter=",", skip_header=1, invalid_raise=False)
     c = {k: d[:, i] for i, k in enumerate(ad)}
+    if not (c["z"] > 20).any() or not ((c["submerged"] == 1) & (c["thrust_water"] > 5)).any():
+        sys.exit(f"{yol}: uçuş ve yüzme içeren tam bir görev kaydı gerekli")
     t, tr = c["t"], lambda k: np.gradient(c[k], c["t"])
     rho, rhow = ayar["rho_air"], ayar["rho_water"]
     satir = [("Büyüklük", "El hesabı", "Kayıt")]

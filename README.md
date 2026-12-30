@@ -357,8 +357,11 @@ oluyor, tekrarda başka koşullara denk geliyor. Simülasyonda araç kırılmaz;
 Kanadın su altında açık göründüğü görevler de bunlardır: araç kanadı açıkken düşmüştür.
 Tekrarlamak için: `python3 tests/rastgele_gorev.py --adet 24 --tohum 5000 --gps-kes`
 
-Gazebo'nun 3D penceresinde sudan kalkış ve tur baştan sona denendi. Kamera kapalıyken ROS 2 (Jazzy, Ubuntu 24.04) tam görevi hızlı modda
-izledi ve bütün evreleri doğru bildirdi; kameralar Gazebo'dan ayrıca alındı. ROS 2 Humble, Ubuntu 22.04 ve gerçek ekran kartı henüz denenmedi.
+Tam görev Gazebo'da da uyarısız bitti: iki kalkış, su altı yüzüşü, son dalış ve yüzeyde bitiş. Kanat su altında hiç açılmadı, suya girişteki
+tepe yük 20,5 g oldu. ROS 2 (Jazzy, Ubuntu 24.04) bu uçuşa bağlıydı ve bütün evreleri doğru bildirdi. Kamera köprüsü kısa bir koşuda ayrıca denendi.
+3D pencerede yalnız sudan kalkış ve tur sınandı.
+
+**Denenmeyenler:** ROS 2 Humble, Ubuntu 22.04 ve gerçek ekran kartı.
 
 ## Tasarım hakkında öğrendiklerimiz
 
