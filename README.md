@@ -84,7 +84,9 @@ oluyor, tekrarda başka koşullara denk geliyor. Simülasyonda araç kırılmaz;
 Kanadın su altında açık göründüğü görevler de bunlardır: araç kanadı açıkken düşmüştür.
 Tekrarlamak için: `python3 tests/rastgele_gorev.py --adet 24 --tohum 5000 --gps-kes`
 
-@GAZEBO@
+Gazebo'nun içinde son sürüm sudan kalktı, uçtu, daldı, kanatları kapalı yüzdü ve yeniden havalandı. Yukarıdaki görüntü o
+uçuştandır. Kayıt ikinci turda kesildi; son dalış ve yüzeyde bitiş Gazebo'da yalnız önceki sürümle görüldü.
+Ubuntu 22.04'te ve gerçek ekran kartında henüz denenmedi.
 
 ## Simülasyonun tasarım hakkında söyledikleri
 

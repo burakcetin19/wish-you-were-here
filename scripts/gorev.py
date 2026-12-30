@@ -147,7 +147,7 @@ def main():
     ap.add_argument("--param", action="append", default=[], metavar="AD=DEGER", help="ör. --param DIP_CIKIS_ACI=85")
     ap.add_argument("--ruzgar", type=float, default=0, metavar="DERECE",
                     help="rüzgârın geldiği yön (360 = kuzey); ilk kalkış ona karşı yapılır, 0 = bilinmiyor")
-    ap.add_argument("--sure", type=float, default=600, help="en çok bekleme, s (gerçek zaman)")
+    ap.add_argument("--sure", type=float, default=600, help="en çok görev süresi, s (simülasyon zamanı)")
     a = ap.parse_args()
 
     v = Arac(a.baglan)
@@ -178,8 +178,15 @@ def main():
     v.command(M.MAV_CMD_DO_SET_MODE, 1, 10)  # AUTO
     print("AUTO", flush=True)
 
-    end, last, armed_seen, z_min, z_max = time.time() + a.sure, 0, False, 0, 0
-    while time.time() < end:
+    # Süre simülasyon zamanıdır: yavaş bilgisayarda görev yarıda kesilmez. Zaman 60 s ilerlemezse bırak.
+    bas, son_t, son_an = v.t, v.t, time.time()
+    last, armed_seen, z_min, z_max = 0, False, 0, 0
+    while v.t - bas < a.sure:
+        if v.t > son_t:
+            son_t, son_an = v.t, time.time()
+        elif time.time() - son_an > 60:
+            print("Simülasyon 60 saniyedir ilerlemiyor")
+            break
         x = v.pump(("VFR_HUD", "GLOBAL_POSITION_INT", "MISSION_CURRENT", "HEARTBEAT"))
         if x is None:
             print("Bağlantı koptu")

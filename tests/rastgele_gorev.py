@@ -61,7 +61,7 @@ def run(i, a, ap):
         sitl = subprocess.Popen([ap, "--model", "JSON:127.0.0.1", "-I", str(n), "--speedup", "20", "--defaults", f"{ROOT}/ardupilot/dipper.param",
                                  "--home", "36.95,28.10,0,0", "-w"], cwd=d, stdout=null, stderr=null)
         try:
-            cmd = [sys.executable, f"{ROOT}/scripts/gorev.py", "--baglan", f"tcp:127.0.0.1:{5760 + 10 * n}", "--sure", "90",
+            cmd = [sys.executable, f"{ROOT}/scripts/gorev.py", "--baglan", f"tcp:127.0.0.1:{5760 + 10 * n}", "--sure", "600",
                    "--ruzgar", f"{(math.degrees(math.atan2(-v['wind_e'], -v['wind_n'])) + g.uniform(-20, 20)) % 359 + 1:.0f}"]
             out = subprocess.run(cmd + (["--gps-kes"] if a.gps_kes else []), capture_output=True, text=True, timeout=240).stdout
         except subprocess.TimeoutExpired:
