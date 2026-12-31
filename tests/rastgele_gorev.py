@@ -27,20 +27,22 @@ def arduplane():
 
 
 def olc(csv):
-    """(motorla su altındayken kanat açık geçen süre s, en derin m, tepe yük g)"""
-    acik, derin, g, once = 0.0, 0.0, 0.0, 0.0
+    """(motorla su altındayken kanat açık geçen süre s, en derin m, tepe yük g, görev sonunda yüzerken devrildi mi)"""
+    acik, derin, g, once, devrik = 0.0, 0.0, 0.0, 0.0, False
     with open(csv) as f:
         c = {k: n for n, k in enumerate(f.readline().strip().split(","))}
         for line in f:
             try:
                 x = [float(q) for q in line.split(",")]
                 t, z, sw, ag, su = x[0], x[c["z"]], x[c["sweep_deg"]], x[c["acc_g"]], x[c["thrust_water"]]
+                yatis = abs(x[c["roll"]])
             except (ValueError, IndexError):  # simülasyon kapatılırken yarım kalan satır
                 continue
             if z < -0.5 and sw < 80 and su > 1:
                 acik += t - once
+            devrik = sw < 80 and (devrik or yatis > 90)  # kanat son kez açıldıktan sonrası
             derin, g, once = min(derin, z), max(g, ag), t
-    return acik, derin, g
+    return acik, derin, g, devrik
 
 
 def ros_uc(i, d, ruzgar):
@@ -96,13 +98,15 @@ def run(i, a, ap):
                 p.kill()
                 p.wait()
         olcum = olc(f"{d}/u.csv")
+        if a.sakla:
+            shutil.copy(f"{d}/u.csv", f"{a.sakla}/{i}.csv")
     return degerlendir(v, out, olcum)
 
 
 def degerlendir(v, out, olcum):
     dip = re.findall(r"DIP: (.*)", out.split("En derin")[0])
     # Bitti: iki kez sudan havalandı ve yüzeye döndü. Çıkamayıp yüzeyde kalmak bitmek değildir.
-    bitti = "yuzeyde" in dip and sum("ucusta" in x for x in dip) >= 2 and not any("basarisiz" in x for x in dip)
+    bitti = "yuzeyde" in dip and sum("ucusta" in x for x in dip) >= 2 and not any("basarisiz" in x for x in dip) and "TAMAMLANMADI" not in out
     uyari = [x for x in dip if "UYARI" in x]
     if not bitti:  # nerede kaldığı görülsün
         uyari.append("son satır: " + (out.strip().splitlines() or ["çıktı yok"])[-1])
@@ -116,19 +120,19 @@ def main():
     p.add_argument("--paralel", type=int, default=max(1, (os.cpu_count() or 2) - 1))
     p.add_argument("--gps-kes", action="store_true")
     p.add_argument("--ros", action="store_true", help="kontrol ROS 2'de (GPS su altında hep kesik); önce ros2/install/setup.bash")
-    p.add_argument("--sakla", default="", help="--ros kayıtlarının kopyalanacağı klasör")
+    p.add_argument("--sakla", default="", help="uçuş kayıtlarının kopyalanacağı klasör")
     a = p.parse_args()
     if not a.ros:
         import pymavlink  # noqa: F401  gorev.py ister; yoksa bütün görevler sessizce başarısız görünürdü
     ap = arduplane()
     with ThreadPoolExecutor(a.paralel) as ex:
         res = list(ex.map(lambda i: run(i, a, ap), range(a.adet)))
-    for i, (v, done, up, warn, (acik, derin, tepe)) in enumerate(res):
-        print(f"{i:3d} {'bitti ' if done else 'BİTMEDİ'} rüzgâr K{v['wind_n']:+.1f} D{v['wind_e']:+.1f} m/s  dalga {v['wave_amp']:.2f} m  en derin {derin:.1f} m  tepe {tepe:.0f} g  su altında kanat açık {acik:.1f} s  {warn or ''}")
+    for i, (v, done, up, warn, (acik, derin, tepe, devrik)) in enumerate(res):
+        print(f"{i:3d} {'bitti ' if done else 'BİTMEDİ'} rüzgâr K{v['wind_n']:+.1f} D{v['wind_e']:+.1f} m/s  dalga {v['wave_amp']:.2f} m  en derin {derin:.1f} m  tepe {tepe:.0f} g  su altında kanat açık {acik:.1f} s  {'yüzerken devrildi  ' if devrik else ''}{warn or ''}")
     done = sum(r[1] for r in res)
     print(f"Görev tamamlandı: {done}/{a.adet}   uyarısız: {sum(r[1] and not r[3] for r in res)}/{a.adet}")
     kapali = sum(r[4][0] < 0.3 for r in res)  # dalgalı yüzeyi delerken açılmanın ilk anı sayılmaz
-    print(f"Kanat su altında hep kapalı: {kapali}/{a.adet}")
+    print(f"Kanat su altında hep kapalı: {kapali}/{a.adet}   görev sonunda yüzerken devrilen: {sum(r[4][3] for r in res)}/{a.adet}")
     sys.exit(0 if done == kapali == a.adet else 1)
 
 

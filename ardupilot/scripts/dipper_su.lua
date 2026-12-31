@@ -18,6 +18,7 @@ local CMD = { KALKIS = 1, DALIS = 2, BITIR = 3 }
 local CH = { AIL = 0, SOL = 1, GAZ = 2, SAG = 3, DUM = 4, KATLA = 5, SU = 6 }
 local BILGI, UYARI = 6, 4
 local DT = 10 -- ms
+local YAVASLA = 1.2 -- s, yüzeyde kanat açılmadan önce motorsuz yavaşlama
 
 local TABLO, ONEK = 71, "DIP_"
 assert(param:add_table(TABLO, ONEK, 12), "DIP_ parametre tablosu eklenemedi")
@@ -277,22 +278,25 @@ end
 function adim.YUZER(z, s)
   if not yuzey_t then
     kanat(1)
-    motorlar(0, 1)
+    -- Son 1,5 metrede yavaş ve yatık: tam gazla gelen araç sudan fırlar, yan rüzgâr onu devirir
+    local yakin = z > -1.5
+    motorlar(0, yakin and 0.6 or 1)
     ruzgara_don()
-    tutum(25, 1)
+    tutum(yakin and 12 or 25, 1)
     if z > -0.25 or s > 35 then yuzey_t = s end
     return
   end
-  -- Katlıyken burun ağırdır: kanat açılana dek motor ve kuyruk burnu yukarıda tutar
-  kanat(0)
-  if s - yuzey_t < 1.5 then
-    motorlar(0, 0.7)
+  -- Önce yavaşla: yüzerken (2,8 m/s) açılan kanadı su yakalar, araç takla atar ve 45 g görür
+  local w = s - yuzey_t
+  kanat(w < YAVASLA and 1 or 0)
+  if w < YAVASLA + 1.5 then
+    motorlar(0, w < YAVASLA and 0 or 0.3) -- katlıyken burun ağırdır: kanat açılana dek burnu yukarıda tut
     tutum(12, 1)
   else
     motorlar(0, 0)
     kumanda(0, 0, 0)
   end
-  if s - yuzey_t > 7 then
+  if w > 7 + YAVASLA then
     gps(true)
     if is.cmd == CMD.BITIR then arming:disarm() end
     bitir("yuzeyde")

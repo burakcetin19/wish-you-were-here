@@ -61,7 +61,57 @@ int main(int argc, char **argv) {
       s.v.x() += o.acc.x() * dt;
     }
     std::cout << "  " << s.v.x() << " m/s (Dipper prototipi: 3 m/s)\n";
-    CHECK_MSG(s.v.x() > 2 && s.v.x() < 4.5, "su altı hızı 2-4.5 m/s");
+    CHECK_MSG(s.v.x() > 2.5 && s.v.x() < 3.2, "su altı hızı Dipper'ın ölçülen 3 m/s'sine yakın (2.5-3.2)");
+  }
+  std::cout << "Su fiziği, bağımsız formüllerle karşılaştırma\n";
+  {
+    // Akımın gövdeye uyguladığı kuvvet, dünya ekseninde; yüzdürme çıkarılmış
+    auto flow = [&](const Vehicle &v, double V, double al) {
+      Dynamics d(v), d0(v);
+      d.sweep = d0.sweep = v.sweepMax;
+      Command c;
+      c.sweep = 1;
+      const State s = Fly(V, al, -5);
+      return V3(s.q * (d.Step(s, c, 1e-7).fluid - d0.Step(Fly(0, al, -5), c, 1e-7).fluid));
+    };
+    // 1) Sürükleme: ITTC-57 sürtünme çizgisi, ıslak alan ve şekil çarpanlarıyla; pürüzsüz yüzeyin alt sınırı
+    const double V = 2, q = 500 * V * V;
+    auto cf = [&](double L) { return 0.075 / std::pow(std::log10(V * L / 1e-6) - 2, 2); };
+    double wing = 0, tail = 0, body = 0, cRoot = 0;
+    for (const auto &e : veh.strips) {
+      (e.grp ? wing : tail) += 2 * e.chord * e.span;
+      if (e.grp) cRoot = std::max(cRoot, e.chord);
+    }
+    for (const auto &e : veh.segs) body += kPi * e.D * e.L;
+    const double Dmin = q * (1.05 * wing * cf(1.07) + 1.2 * tail * cf(0.12) + 1.1 * body * cf(1.2));
+    const double D = -flow(veh, V, 0).x();
+    std::cout << "  2 m/s sürükleme " << D << " N, pürüzsüz yüzey sürtünmesi " << Dmin << " N\n";
+    CHECK_MSG(D > Dmin && D < 1.8 * Dmin, "sürükleme sürtünme hesabının 1-1.8 katı");
+    // 2) Katlı kanat: ince kanat teorisi, L = 2 (pi/4) rho c^2 V^2 alfa
+    Vehicle no = veh;
+    no.k["ince_kanat"] = 0;
+    const double al = 1, L = flow(veh, V, al).z() - flow(no, V, al).z();
+    const double Lt = 2 * kPi / 4 * 1000 * cRoot * cRoot * V * V * al * kPi / 180;
+    std::cout << "  katlı kanadın boyuna taşıması " << L << " N, teori " << Lt << " N\n";
+    CHECK_MSG(std::abs(L / Lt - 1) < 0.1, "ince kanat teorisiyle %10 içinde");
+    // 3) Dik giriş: yarım küre burnun çarpma katsayısı teori ve deneyde ~1
+    for (double U : {5.0, 10.0, 17.0}) {
+      Dynamics d(veh);
+      d.sweep = veh.sweepMax;
+      Command c;
+      c.sweep = 1;
+      State s = Fly(0, -90, 0.62);
+      s.v = V3(0, 0, -U);
+      double peak = 0;
+      while (s.pos.z() > 0.45) {
+        const Output o = d.Step(s, c, 1e-5);
+        Integrate(s, o, 1e-5);
+        peak = std::max(peak, (o.acc + V3(0, 0, kG)).norm());
+      }
+      const double cs = peak * d.Composite().m / (500 * U * U * kPi * 0.038 * 0.038);
+      std::cout << "  " << U << " m/s dik giriş, burun çarpma katsayısı " << cs << "\n";
+      CHECK_MSG(cs > 0.7 && cs < 1.4, "burun çarpma katsayısı ~1");
+    }
   }
   std::cout << "Yüzme: kanat açık, 20 s\n";
   {

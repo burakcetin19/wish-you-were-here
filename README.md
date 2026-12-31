@@ -76,7 +76,7 @@ Açı fazla büyüyünce akım kanattan kopar. Model o bölgede düz levha form�
 En büyük $C_L$ 1,0 olduğundan araç 13,8 m/s'nin altında havada tutunamaz. Sudan 2 m/s ile çıktığına göre bu hıza çok çabuk
 ulaşması gerekir; kalkışın en kritik birkaç saniyesi budur.
 
-**Yavaş su, hızlı havadan güçlüdür.** Kuvveti $\tfrac12\rho V^2$ belirler: 18 m/s havada 198 Pa, 2,3 m/s suda 2645 Pa. Kuyruk suda bu yüzden küçücük bir hareketle çok iş yapar.
+**Yavaş su, hızlı havadan güçlüdür.** Kuvveti $\tfrac12\rho V^2$ belirler: 18 m/s havada 198 Pa, 2,8 m/s suda 3920 Pa. Kuyruk suda bu yüzden küçücük bir hareketle çok iş yapar.
 
 ### 4. Yüzdürme ve denge
 
@@ -121,7 +121,19 @@ F_{çarpma} = -\frac{d m_a}{d t}\, v_n
 
 $v_n$ yüzeye dik hızdır. Burun uçuş yoluna tam hizalıysa $v_n$ küçük kalır. Hizadan 4-8 derece sapma tepe yükü iki katına çıkarır; otopilot dalışta bu nedenle burnu uçuş yoluna çevirir.
 
-### 7. Pervaneler
+### 7. Katlı kanat suda nasıl çalışır?
+
+Kanat geriye katlanınca akım kanadın genişliğini değil **boyunu** kat eder. Kanadın ön ucu duran suya rastlar ve onu yana iter;
+arkadaki dilimler ise zaten hareketlenmiş suyun içinden geçer. $m'$ dilimin birim boyuna düşen ek kütle, $U$ boyuna hız, $w$ yüzeye dik hız:
+
+```math
+F_i = -\,U\,\left(m'_i\, w_i - m'_{i-1}\, w_{i-1}\right)
+```
+
+Düz giderken yalnız ilk dilimde kuvvet kalır, bu da ince kanat teorisinin bilinen sonucudur: kanat başına $L = \tfrac{\pi}{4}\rho\, c^2 V^2 \alpha$.
+Kuvvet öne, ağırlık merkezinin yakınına bindiği için burnu kaldırmayı kolaylaştırır. Araç dönerken aynı formül, dönmeyi yavaşlatan bir sönüm verir.
+
+### 8. Pervaneler
 
 Araçta iki motor var, biri havada biri suda çalışır. İtki gazla artar, araç hızlandıkça düşer. $u$ gaz (0-1), $V_0$ itkinin sıfırlandığı hız:
 
@@ -136,7 +148,7 @@ T = T_{max}\, u \left(u - \frac{V}{V_0}\right)
 
 Hava pervanesi gövdeyi ters yöne 2,5 N·m'ye varan bir torkla döndürmek ister. Havada hız varken kanatçık bunu kolayca yener. Sudan yeni çıkan yavaş araç ise yenemez ve 50-65 derece yana yatar.
 
-### 8. Kontrol
+### 9. Kontrol
 
 `/dipper/gecis_kontrol` node'u saniyede 50 kez "burun nereye bakmalı" ile "nereye bakıyor" arasındaki farka bakar. $e$ açı farkı, $\omega$ dönme hızı:
 
@@ -162,12 +174,31 @@ Yukarıdaki formülleri kâğıt üstünde çözüp tam bir görevin kaydıyla k
 | | El hesabı | Uçuş kaydı |
 |---|---|---|
 | Yüzerken batık oran | %87,2 | %87,2 |
-| 18 m/s düz uçuşta hücum açısı | 4,09° | 4,06° |
-| 2,24 m/s'de su motorunun tam gaz itkisi | 43,2 N | 43,5 N |
+| 18 m/s düz uçuşta hücum açısı | 4,08° | 4,08° |
+| 2,60 m/s'de su motorunun tam gaz itkisi | 40,5 N | 39,6 N |
 
 Kendi uçuşunuz için: `python3 tools/el_hesabi.py`
 
-Bu tablo **denklemlerin koda doğru geçtiğini** gösterir. Gerçek aracın da böyle davranacağını kanıtlamaz: itki ve sürükleme katsayıları henüz ölçülmedi, tahmin.
+Bu tablo **denklemlerin koda doğru geçtiğini** gösterir, gerçeğe uyduğunu değil. Ona bir sonraki tablo bakıyor.
+
+### Su fiziği ne kadar gerçekçi?
+
+Model, kendi formüllerinden bağımsız hesaplarla ve gerçek Dipper'ın yayımlanmış ölçümleriyle karşılaştırıldı:
+
+| | Model | Karşılaştırılan | |
+|---|---|---|---|
+| Tam gaz su altı hızı | 2,8 m/s | Dipper prototipi: 3 m/s (ölçüm; itkisi aynı, araç 3,1 kg) | yakın |
+| 2 m/s'de sürükleme, kanat katlı | 19,7 N | Pürüzsüz yüzey sürtünmesi (ITTC-57): 13,7 N | makul; üstü çıkıntı ve pürüz payı |
+| Katlı kanadın boyuna taşıması, 1° ve 2 m/s | 7,1 N | İnce kanat teorisi: 7,1 N | tutuyor |
+| Yarım küre burnun suya çarpma katsayısı | 0,93-1,02 | Teori: yaklaşık 1 | tutuyor |
+| Hesap adımı yarıya inince dalış derinliği | 2,95 → 2,96 m | Aynı kalmalı | tutuyor |
+
+İlk dört satır `tests/test_physics.cpp` içinde her derlemede sınanır. Bu karşılaştırma modelde iki hata buldu ve ikisi de düzeltildi:
+gövde direnci yaklaşık üç kat fazlaydı, katlı kanadın boyuna taşıması ise hiç yoktu. Eski modelde araç 2,3 m/s ile yüzüyordu.
+
+**Hâlâ bilinmeyenler:** pervanede kabarcıklanma (kavitasyon), kuyruğun katlı kanadın izinde ne kadar güç kaybettiği, gerçek itki.
+Bunları ancak havuz deneyi söyler. En ucuz başlangıç, aracı suda el kantarıyla sabit hızda çekip direncini okumaktır; sonucu `tuning.params`
+içindeki `cda_body` değerine yazarsınız.
 
 ## Bir görevin evreleri
 
@@ -308,10 +339,10 @@ sudaysa yüzeye çıkarıp bekletir, havadaysa uçurmaya çalışır. Gerçek ar
 **Eksiler**
 
 - ROS 2 döngüsü 50 Hz ve gerçek zamanlıdır, otopilotun içindeki 100 Hz'lik kontrolden biraz daha gecikmelidir. Tam sudan çıkarken koparsa yedek, aracı suya düşmekten kurtaramayabilir.
-- İtki, sürükleme ve servo hızları **tahmin**. Gerçek araçla veya havuz deneyiyle karşılaştırma yapılmadı.
-- Kuvvetler dilim formülleriyle bulunur, akışkan çözülmez (CFD yok). Sıçrama, hava kabarcığı, kavitasyon ve kanatla gövdenin birbirini etkilemesi modelde yok.
+- İtki, sürükleme ve servo hızları **tahmin**. Su altı hızı gerçek Dipper'ın yayımlanmış ölçümüne yakın, ama bu araçla havuz deneyi yapılmadı.
+- Kuvvetler dilim formülleriyle bulunur, akışkan çözülmez (CFD yok). Sıçrama, hava kabarcığı, kavitasyon ve kanat, gövde, kuyruk arasındaki etkileşim modelde yok.
 - Kanat esnemesi, sızdırmazlık ve kırılma yok. Araç gerçekte parçalanacağı bir çarpmadan sonra simülasyonda yoluna devam eder.
-- Kalkış her koşulda ilk denemede olmuyor. Rüzgârlı denemelerde araç ROS 2 kontrolüyle 12 görevin 3'ünde, yedek kontrolle 24 görevin 2'sinde suya geri düştü; hepsinde yeniden çıktı.
+- Kalkış her koşulda ilk denemede olmuyor. Yedek kontrolle uçulan 48 rüzgârlı görevin 2'sinde araç suya geri düştü, ikisinde de yeniden çıktı.
 - Su altında derinlik SITL'in barometresinden gelir. Gerçek araca su basınç sensörü takmak gerekir.
 - Su yüzeyi yalnız görüntüdür: dalga fizikte vardır, ekranda görünmez.
 
@@ -384,37 +415,34 @@ Rastgele koşul: ±5 m/s rüzgâr (her eksende), ±0,3 m/s akıntı, 20 cm'ye ka
 
 | Deneme | Sonuç |
 |---|---|
-| Rastgele koşulda tam görev | 12/12 bitti, 9'u uyarısız. Üçünde araç çıkışta suya geri düştü ve yeniden çıktı |
-| Kanat su altında hep kapalı | 12/12 |
+| Rastgele koşulda tam görev | 6/6 bitti, hepsi uyarısız |
+| Kanat su altında hep kapalı | 6/6 |
 | Yüzerken `gecis_kontrol` zorla kapatıldı | Yedek kontrol aracı kanadı kapalı yüzeye çıkardı |
 | Sudan yeni çıkmışken zorla kapatıldı | Yedek kontrol devraldı, araç uçmayı sürdürdü (tek deneme) |
 | Dalış elle istendi, yüzerken iptal edildi | Araç yüzeye çıktı |
 
-Önceki sürümde sekiz görevin ikisi bitmemişti: rüzgâr yönü ters okunuyor, dibe düşen araca yüzeye varması için az süre veriliyordu.
-Tablo bu iki hata düzeltildikten sonraki sonuçtur.
+Tam görev Gazebo'da da ROS 2 kontrolüyle uyarısız bitti (su fiziği düzeltilmeden önceki sürüm): iki kalkış, iki dalış, kanat su altında hiç açılmadı.
 
-Tam görev Gazebo'da da ROS 2 kontrolüyle uyarısız bitti: iki kalkış, iki dalış, kanat su altında hiç açılmadı, tepe yük 18,5 g.
-
-Tekrarlamak için: `python3 tests/rastgele_gorev.py --adet 12 --tohum 5000 --ros` ve `python3 tests/ros_kopma.py`
+Tekrarlamak için: `python3 tests/rastgele_gorev.py --adet 6 --paralel 3 --tohum 5000 --ros` ve `python3 tests/ros_kopma.py`
 
 **Otopilottaki yedek kontrolle** (ROS 2'siz):
 
 | Tam görev, Gazebo'suz hızlı fizik, su altında GPS yok | Biten görev | Uyarısız | Kanat su altında hep kapalı |
 |---|---|---|---|
-| Ayar yapılırken kullanılan 21 koşul | 21/21 | 20/21 | 21/21 |
-| Görülmemiş 24 koşul | 24/24 | 22/24 | 22/24 |
-| Aynı 24 koşul, tekrar | 24/24 | 22/24 | 22/24 |
-| Aynı 24 koşul, CAD'deki sabit nozulla | 21/24 | 15/24 | 19/24 |
+| 48 rastgele koşul | 48/48 | 46/48 | 45/48 |
+| 12 koşul, kuyruk katlı kanadın izinde yarı etkili | 12/12 | 12/12 | 12/12 |
+| 12 koşul, gövde direnci 3 kat fazla ve boyuna taşıma yarım | 12/12 | 12/12 | 12/12 |
 
-Uyarılı görevlerde araç çıkıştan 1-3 s sonra yana yatıp suya geri düştü ve ikinci denemede çıktı. Yaklaşık 12 görevde bir
-oluyor, tekrarda başka koşullara denk geliyor. Simülasyonda araç kırılmaz; kayıttaki yük (100 g'nin üstü) gerçek aracı kırardı.
-Kanadın su altında açık göründüğü görevler de bunlardır: araç kanadı açıkken düşmüştür.
-Tekrarlamak için: `python3 tests/rastgele_gorev.py --adet 24 --tohum 5000 --gps-kes`
+Son iki satır, su fiziğinde yanılmış olsak bile görevin sürüp sürmediğine bakar. Uyarılı iki görevde araç çıkıştan hemen sonra yana yatıp
+suya geri düştü ve ikinci denemede çıktı. Simülasyonda araç kırılmaz; kayıttaki yük (200 g'nin üstü) gerçek aracı kırardı.
+Kanadın su altında açık göründüğü üç görevden ikisi bunlar. Üçüncüsünde görev bitmiş, yüzeyde bekleyen araç rüzgârla devrilmişti.
+Görev sonunda yüzerken devrilme 48 görevin 5'inde görüldü; hepsinde rüzgâr 4 m/s'nin üstündeydi. İkisinde araç kalkıştan önce de ters
+dönmüştü: su altında kendini düzeltti ve yine kalktı.
+Tekrarlamak için: `python3 tests/rastgele_gorev.py --adet 24 --tohum 5000 --gps-kes` (ikinci yarı: `--tohum 9000`)
 
-Bu tablo bilgisayar boşken alındı. İşlemci doluyken aynı 24 koşulda uyarısız görev 18-20'ye düştü; hepsi yine bitti.
+Bu tablo bilgisayar boşken alındı; işlemci doluyken uyarılı görev sayısı artar.
 
-Tam görev Gazebo'da yedek kontrolle uyarısız bitti: iki kalkış, su altı yüzüşü, son dalış ve yüzeyde bitiş. Kanat su altında hiç açılmadı, suya
-girişteki tepe yük 20,5 g oldu. 3D pencerede yalnız sudan kalkış ve tur sınandı.
+Tam görev Gazebo'da yedek kontrolle de uyarısız bitti; bu deneme su fiziği düzeltilmeden önceki sürümle yapıldı. 3D pencerede yalnız sudan kalkış ve tur sınandı.
 
 **Denenmeyenler:** ROS 2 Humble, Ubuntu 22.04 ve gerçek ekran kartı.
 
@@ -422,18 +450,20 @@ girişteki tepe yük 20,5 g oldu. 3D pencerede yalnız sudan kalkış ve tur sı
 
 Bunlar modelin sonuçlarıdır, ölçüm değil. Yine de gerçek araca geçmeden bakmaya değer:
 
-1. **Kanat katlıyken burun aşağı kaçıyor ve araç zor dönüyor.** Kaldırma merkezi ağırlık merkezinin 18 cm gerisine kayıyor;
-   geriye katlanan kanatlar da rüzgâr gülü gibi davranıyor. Burnu 45 dereceye kaldırmak birkaç metre derinlik, dalıştan
-   toparlanmak 5-6 m istiyor. **En az 10-12 m derin su gerekir.** Bunun için modele CAD'de olmayan bir parça eklendi: su motoru
-   kuyrukla birlikte 25 derece yönleniyor. Kuyrukla arasındaki boşluk CAD'de denetlenmedi. CAD'deki hâle dönmek için
-   `tuning.params` içinde `nozzle_max_deg 0` yazın; sonucu yukarıdaki tabloda. Ağırlığı geri, hacmi öne almak da işe yarar.
+1. **Kanat katlıyken burun aşağı kaçıyor.** Kaldırma merkezi ağırlık merkezinin 18 cm gerisine kayıyor. Araç yine de dönebiliyor:
+   görevlerde çoğunlukla 5,5-6,5 m'ye iniyor. Çıkışta geri düşen ya da rüzgârla ters dönmüşken başlayan araç ise toparlanmak için 8-12 m'ye iniyor, bu yüzden
+   **ilk denemeler için en az 12 m derin su seçin.** Modelde CAD'de olmayan bir parça var: su motoru kuyrukla birlikte 25 derece
+   yönleniyor. Kuyrukla arasındaki boşluk CAD'de denetlenmedi. CAD'deki hâle dönmek için `tuning.params` içinde
+   `nozzle_max_deg 0` yazın. Ağırlığı geri, hacmi öne almak da işe yarar.
 2. **Çıkışta pervane torku yatış kumandasını zorluyor.** 5 m/s'nin altında tek pervane 2,2-2,5 N·m tork verir ve araç
    50-65 dereceye kadar yatar. Geri düşmelerin nedeni bu. Ters dönen çift pervane kökten çözer.
 3. **Çıkış rüzgâra karşı olmalı.** Arkadan 5 m/s rüzgârda kanat tutmuyor ve araç geri düşüyor.
-4. **Suya giriş çok sert.** Rüzgârsız görevde yaklaşık 21 g, denenen koşullarda 17-44 g (10 ms ortalaması). Hızla artıyor;
+4. **Suya giriş çok sert.** Rüzgârsız görevde yaklaşık 22 g, denenen koşullarda 18-52 g (10 ms ortalaması). Hızla artıyor;
    burnun uçuş yolundan 4-8 derece sapması tepe yükü iki katına çıkarıyor. Betik bu yüzden yavaş, alçak ve hizalı girer.
    Kanat kökü ve katlama mekanizması buna göre hesaplanmalı.
-5. **Su altında yavaş.** Tam gaz, katlı kanatla 2,3 m/s; Dipper prototipi 3 m/s'ye ulaşmış.
+5. **Kanat yüzerken açılmamalı.** 2,8 m/s ile yüzeye gelen araç kanadını hemen açınca su kanadı yakalıyor, araç takla atıp 45 g
+   görüyordu. Kontrol artık yüzeyde 1,2 saniye yavaşlıyor, sonra açıyor; açılıştaki yük 5 g'nin altında kalıyor.
+6. **Yüzeyde beklerken rüzgâr devirebilir.** 4 m/s'den güçlü rüzgârda, açık kanatla yüzen araç bazen ters dönüyor. Görev bitince çabuk toplayın.
 
 Referans: Rockenbauer ve ark., *Dipper: A Dynamically Transitioning Aerial-Aquatic Unmanned Vehicle*, RSS 2021
 ([makale](https://roboticsproceedings.org/rss17/p048.html)).

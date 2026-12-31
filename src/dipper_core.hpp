@@ -125,6 +125,7 @@ struct State {
 struct Output {
   V3 force, torque;      // gövde orijinine, dünya ekseninde; yerçekimi HARİÇ
   V3 acc, alpha;         // beklenen ivme (dünya / gövde)
+  V3 fluid;              // gövde ekseninde akışkan + itki + yüzdürme; ek kütle tepkisi hariç
   double submerged = 0;  // hacimce 0..1
   double airspeed = 0;   // gövde X boyunca, su dışında
   double thrustAir = 0, thrustWater = 0;
@@ -247,7 +248,8 @@ class Dynamics {
 
     // --- yüzey dilimleri
     double clSum = 0, clA = 0;
-    const double cd0 = v.P("cd0_surf"), cfs = v.P("cf_span");
+    const double cd0 = v.P("cd0_surf"), cfs = v.P("cf_span"), inceK = v.P("ince_kanat");
+    struct Upstream { double m = 0, w = 0; } upW[3], upA[3];  // kanat başına, bir önceki dilimin bıraktığı akışkan
     for (const auto &e : v.strips) {
       V3 p = e.p, n = e.n, sp = e.s;
       if (e.grp) {
@@ -303,6 +305,24 @@ class Dynamics {
       totVol += e.vol;
       const V3 mid = p - 0.25 * e.chord * c;  // ek kütle yarı kirişte etkir
       added(mid, n, rho * kPi / 4 * e.chord * e.chord * e.span, vb + s.w.cross(mid) - curB, false);
+
+      // Katlı kanatta akım açıklık boyunca akar: her dilim, öndekinin harekete geçirdiği suyun içinden geçer.
+      // Kuvvet = boyuna akan ek kütle momentumundaki artış (ince kanat teorisi). Ön kenarda taşıma, arkada
+      // dönmeye karşı sönüm verir. Kiriş arkaya doğru daralırken iz momentumu taşır (Kutta): m azalmaz.
+      if (e.grp) {
+        const V3 out = e.grp == 1 ? V3(-sp) : sp;  // kökten uca
+        const double hb = std::abs(c.dot(up)) * e.chord + 0.02;
+        const double fIn = submersion(mid - 0.5 * e.span * out, hb), fOut = submersion(mid + 0.5 * e.span * out, hb);
+        auto along = [&](Upstream &u, double rhoF, const V3 &vr, double wIn, double wOut) {
+          const double m = std::max(u.m, rhoF * kPi / 4 * e.chord * e.chord), w = vr.dot(n);
+          const double U = std::max(0.0, -vr.dot(out));
+          apply(mid, -inceK * U * wIn * (m * w * wOut - u.m * u.w) * n);
+          u = {m, w};
+        };
+        // Suya girerken dolan dilimin kuvveti yukarıdaki çarpma terimindedir; wOut onu iki kez saydırmaz.
+        along(upW[e.grp], rhoW, vb + s.w.cross(mid) - curB, fIn, fOut);
+        along(upA[e.grp], rhoA, vb + s.w.cross(mid) - windB, 1 - fIn, 1 - fOut);
+      }
       ++idx;
     }
     downwash_ = clA > 0 ? 0.8 * 2 * (clSum / clA) / (kPi * 9.6) : 0;
@@ -345,6 +365,7 @@ class Dynamics {
       T -= s.w.cross(V3(pm.tail<3>())) + V3(nu.head<3>()).cross(V3(pm.head<3>()));
     }
 
+    o.fluid = F;
     // --- (M + Ma) a = kuvvetler; ek kütle örtük çözülür, bu yüzden kararlıdır
     const MassProps mc = Composite();
     M6 M;

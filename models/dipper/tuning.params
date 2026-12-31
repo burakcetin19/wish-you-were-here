@@ -18,10 +18,11 @@ water_torque_max 0.6     # N.m
 water_tau        0.10    # s
 
 # Sürükleme
-cda_body         0.0085  # m2, gövdenin eksenel CdA'sı (havada ve suda)
+cda_body         0.0028  # m2, gövdenin eksenel CdA'sı (havada ve suda). Sürtünme hesabı 0.002 verir, üstü çıkıntılar için pay
 cd_cross         1.1     # silindir yanal sürükleme katsayısı
 cd0_surf         0.012   # yüzeylerin profil sürüklemesi
 cf_span          0.006   # yüzeylerde açıklık boyunca sürtünme (katlı kanat)
+ince_kanat       1       # katlı kanadın boyuna akıştan doğan taşıması ve sönümü; 1 = ince kanat teorisi, 0 = yok
 
 # Eyleyiciler
 sweep_time       0.80    # s, 0-88 derece

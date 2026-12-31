@@ -8,6 +8,7 @@ from dataclasses import dataclass, field
 DERECE = math.pi / 180
 SUDAN_KALK, DAL_YUZ_CIK, DAL_VE_BITIR = 1, 2, 3
 BURUN = 0.513  # m, hava pervanesinin gövde merkezine uzaklığı
+YAVASLA = 1.2  # s, yüzeyde kanat açılmadan önce motorsuz yavaşlama
 
 VARSAYILAN = {
     'cikis_aci': 75.0,      # derece, su altında çıkış yunuslaması
@@ -254,15 +255,19 @@ class GecisKontrol:
     def _yuzer(self, m, s):
         """Kanat katlı yüzeye çık, orada bir kez aç ve kal."""
         if self.yuzey_t is None:
-            self.k.kanat, self.k.su_motoru = 1.0, 1.0
+            # Son 1,5 metrede yavaş ve yatık: tam gazla gelen araç sudan fırlar, yan rüzgâr onu devirir
+            yakin = m.z > -1.5
+            self.k.kanat, self.k.su_motoru = 1.0, 0.6 if yakin else 1.0
             self._ruzgara_don(m)
-            self._tutum(m, 25, 1)
+            self._tutum(m, 12 if yakin else 25, 1)
             if m.z > -0.25 or s > 35:
                 self.yuzey_t = m.t
             return
-        self.k.kanat, w = 0.0, m.t - self.yuzey_t
+        # Önce yavaşla: yüzerken (2,8 m/s) açılan kanadı su yakalar, araç takla atar ve 45 g görür
+        w = m.t - self.yuzey_t - YAVASLA
+        self.k.kanat = float(w < 0)
         if w < 1.5:  # katlıyken burun ağırdır: kanat açılana dek burnu yukarıda tut
-            self.k.su_motoru = 0.7
+            self.k.su_motoru = 0.3 if w >= 0 else 0.0
             self._tutum(m, 12, 1)
         if w > 7:
             self._bitir(self.tip == DAL_VE_BITIR, 'yuzeyde', m)

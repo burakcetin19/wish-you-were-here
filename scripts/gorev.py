@@ -211,6 +211,9 @@ def main():
             armed = bool(x.base_mode & M.MAV_MODE_FLAG_SAFETY_ARMED)
             armed_seen |= armed
             if armed_seen and not armed:
+                bas = time.time()
+                while time.time() - bas < 2:  # son mesaj, motor kilidinden sonra gelebilir
+                    v.pump(())
                 break
         if a.gorev == "kalkis" and any("Reached waypoint #4" in t for t in v.texts):
             break

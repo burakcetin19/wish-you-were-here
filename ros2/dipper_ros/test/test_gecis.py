@@ -119,3 +119,13 @@ def test_cikip_geri_duserse_kanat_kapanir_ve_uyarir():
     assert c.evre == 'CIKIS' and c.k.kanat == 0
     assert c.adim(olcum(1.1, -0.05, yunus=20)).kanat == 1.0
     assert c.evre == 'BATIR' and any('UYARI' in o for o in olay)
+
+
+def test_yuzeyde_once_yavaslar_sonra_kanat_acar():
+    c, _ = yeni(DAL_VE_BITIR, olcum(0, -3))
+    c._gec('YUZER', 'yuzeye cik', olcum(0, -3))
+    assert c.adim(olcum(0.1, -2)).kanat == 1.0
+    c.adim(olcum(1.0, -0.2))  # yüzeye vardı
+    k = c.adim(olcum(1.5, -0.1))
+    assert k.kanat == 1.0 and k.su_motoru == 0.0
+    assert c.adim(olcum(2.5, -0.1)).kanat == 0.0
