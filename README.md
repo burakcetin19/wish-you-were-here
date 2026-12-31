@@ -193,7 +193,7 @@ Model, kendi formüllerinden bağımsız hesaplarla ve gerçek Dipper'ın yayım
 | Yarım küre burnun suya çarpma katsayısı | 0,93-1,02 | Teori: yaklaşık 1 | tutuyor |
 | Hesap adımı yarıya inince dalış derinliği | 2,95 → 2,96 m | Aynı kalmalı | tutuyor |
 
-İlk dört satır `tests/test_physics.cpp` içinde her derlemede sınanır. Bu karşılaştırma modelde iki hata buldu ve ikisi de düzeltildi:
+Tekrarlamak için: `./build/test_physics models/dipper`. Bu karşılaştırma modelde iki hata buldu ve ikisi de düzeltildi:
 gövde direnci yaklaşık üç kat fazlaydı, katlı kanadın boyuna taşıması ise hiç yoktu. Eski modelde araç 2,3 m/s ile yüzüyordu.
 
 **Hâlâ bilinmeyenler:** pervanede kabarcıklanma (kavitasyon), kuyruğun katlı kanadın izinde ne kadar güç kaybettiği, gerçek itki.
@@ -421,7 +421,7 @@ Rastgele koşul: ±5 m/s rüzgâr (her eksende), ±0,3 m/s akıntı, 20 cm'ye ka
 | Sudan yeni çıkmışken zorla kapatıldı | Yedek kontrol devraldı, araç uçmayı sürdürdü (tek deneme) |
 | Dalış elle istendi, yüzerken iptal edildi | Araç yüzeye çıktı |
 
-Tam görev Gazebo'da da ROS 2 kontrolüyle uyarısız bitti (su fiziği düzeltilmeden önceki sürüm): iki kalkış, iki dalış, kanat su altında hiç açılmadı.
+Tam görev Gazebo'da da ROS 2 kontrolüyle uyarısız bitti: iki kalkış, iki dalış, kanat su altında hiç açılmadı, tepe yük 19 g.
 
 Tekrarlamak için: `python3 tests/rastgele_gorev.py --adet 6 --paralel 3 --tohum 5000 --ros` ve `python3 tests/ros_kopma.py`
 
@@ -430,10 +430,12 @@ Tekrarlamak için: `python3 tests/rastgele_gorev.py --adet 6 --paralel 3 --tohum
 | Tam görev, Gazebo'suz hızlı fizik, su altında GPS yok | Biten görev | Uyarısız | Kanat su altında hep kapalı |
 |---|---|---|---|
 | 48 rastgele koşul | 48/48 | 46/48 | 45/48 |
-| 12 koşul, kuyruk katlı kanadın izinde yarı etkili | 12/12 | 12/12 | 12/12 |
 | 12 koşul, gövde direnci 3 kat fazla ve boyuna taşıma yarım | 12/12 | 12/12 | 12/12 |
+| 12 koşul, kuyruğun su altındaki kumanda gücü yarıda | 12/12 | 12/12 | 12/12 |
+| 12 koşul, CAD'deki sabit nozul | 12/12 | 12/12 | 12/12 |
+| 12 koşul, sabit nozul ve yarı güçte kuyruk | 12/12 | 12/12 | 12/12 |
 
-Son iki satır, su fiziğinde yanılmış olsak bile görevin sürüp sürmediğine bakar. Uyarılı iki görevde araç çıkıştan hemen sonra yana yatıp
+Ortadaki satırlar, su fiziğinde yanılmış olsak bile görevin sürüp sürmediğine bakar. Uyarılı iki görevde araç çıkıştan hemen sonra yana yatıp
 suya geri düştü ve ikinci denemede çıktı. Simülasyonda araç kırılmaz; kayıttaki yük (200 g'nin üstü) gerçek aracı kırardı.
 Kanadın su altında açık göründüğü üç görevden ikisi bunlar. Üçüncüsünde görev bitmiş, yüzeyde bekleyen araç rüzgârla devrilmişti.
 Görev sonunda yüzerken devrilme 48 görevin 5'inde görüldü; hepsinde rüzgâr 4 m/s'nin üstündeydi. İkisinde araç kalkıştan önce de ters
@@ -453,8 +455,8 @@ Bunlar modelin sonuçlarıdır, ölçüm değil. Yine de gerçek araca geçmeden
 1. **Kanat katlıyken burun aşağı kaçıyor.** Kaldırma merkezi ağırlık merkezinin 18 cm gerisine kayıyor. Araç yine de dönebiliyor:
    görevlerde çoğunlukla 5,5-6,5 m'ye iniyor. Çıkışta geri düşen ya da rüzgârla ters dönmüşken başlayan araç ise toparlanmak için 8-12 m'ye iniyor, bu yüzden
    **ilk denemeler için en az 12 m derin su seçin.** Modelde CAD'de olmayan bir parça var: su motoru kuyrukla birlikte 25 derece
-   yönleniyor. Kuyrukla arasındaki boşluk CAD'de denetlenmedi. CAD'deki hâle dönmek için `tuning.params` içinde
-   `nozzle_max_deg 0` yazın. Ağırlığı geri, hacmi öne almak da işe yarar.
+   yönleniyor. Eski su fiziğinde gerekliydi, düzeltilmiş fizikte **CAD'deki sabit nozul da yetiyor** (tablo). Yönlenen nozul yalnız
+   0,5 m kadar derinlik payı kazandırıyor; havuzda sabit nozulla başlamak daha basit. Denemek için `tuning.params` içinde `nozzle_max_deg 0` yazın.
 2. **Çıkışta pervane torku yatış kumandasını zorluyor.** 5 m/s'nin altında tek pervane 2,2-2,5 N·m tork verir ve araç
    50-65 dereceye kadar yatar. Geri düşmelerin nedeni bu. Ters dönen çift pervane kökten çözer.
 3. **Çıkış rüzgâra karşı olmalı.** Arkadan 5 m/s rüzgârda kanat tutmuyor ve araç geri düşüyor.
